@@ -1,6 +1,6 @@
 // Beginner guide: Defines shared TypeScript data shapes so related modules agree on the same values.
 export type AgentMode = 'agent' | 'ask' | 'selection';
-export type ProviderId = 'llamaCpp' | 'ollama' | 'openai' | 'anthropic' | 'gemini' | 'openaiCompatible';
+export type ProviderId = 'llamaCpp' | 'ollama' | 'chatgpt' | 'openai' | 'anthropic' | 'gemini' | 'openaiCompatible';
 export type SupportedDocumentFormat = 'pdf' | 'docx' | 'pptx' | 'xlsx' | 'rtf';
 export type WritableDocumentFormat = 'pdf' | 'docx';
 

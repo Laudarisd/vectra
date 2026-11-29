@@ -59,9 +59,9 @@ button:focus-visible,textarea:focus-visible{outline:1px solid var(--vscode-focus
 .history-delete{border:0;border-radius:4px;background:transparent;color:var(--vscode-foreground);padding:2px 6px}
 .history-open:hover,.history-delete:hover{background:var(--vscode-list-hoverBackground)}
 .history-empty{padding:5px;font-size:11px;opacity:.7}
-.connection-bar{display:grid;grid-template-columns:1fr 1fr .62fr .9fr;gap:5px;padding:2px 10px 8px;border-bottom:1px solid var(--vscode-sideBar-border,transparent);flex:0 0 auto}
+.connection-bar{display:grid;grid-template-columns:1fr .8fr 1fr .55fr .75fr;gap:4px;padding:2px 10px 8px;border-bottom:1px solid var(--vscode-sideBar-border,transparent);flex:0 0 auto}
 .connection-button,.secondary,.danger-outline{border:1px solid var(--vscode-widget-border,var(--vscode-input-border));color:var(--vscode-foreground);background:transparent;border-radius:6px}
-.connection-button{min-width:0;padding:6px 4px;font-size:10.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.connection-button{min-width:0;padding:6px 3px;font-size:10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .active-connection{border-color:var(--vscode-focusBorder);background:var(--vscode-list-inactiveSelectionBackground)}
 .warning{border-color:var(--vscode-inputValidation-warningBorder)}
 .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:4px 10px 7px;flex:0 0 auto}

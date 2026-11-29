@@ -22,7 +22,7 @@ Use a GGUF model directly through llama.cpp, connect a running local API, use Ol
 
 > Published on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai) as **Vectra AI** (`laudarisd.vectra-ai`).
 
-Current extension release: **1.2.3**.
+Current extension release: **1.2.4**.
 
 ![Vectra AI with a local Qwen3 4B model](https://raw.githubusercontent.com/Laudarisd/vectra/main/docs/assets/vectra-local-model.png)
 
@@ -54,12 +54,21 @@ You can also install it from VS Code:
 
 ## Choose how your model runs
 
-| Mode | Use it when | Requirements |
-| --- | --- | --- |
-| **Local GGUF** | You want Vectra to load and manage a model directly | A `.gguf` model and `llama-server` |
-| **Local API** | LM Studio, LocalAI, vLLM, Jan, or another server already hosts the model | An OpenAI-compatible endpoint |
-| **Ollama** | You already manage models with Ollama | A running Ollama installation |
-| **Cloud API** | You want a hosted OpenAI, Anthropic, or Gemini model | Provider API key |
+| Mode                 | Use it when                                                              | Requirements                           |
+| -------------------- | ------------------------------------------------------------------------ | -------------------------------------- |
+| **ChatGPT**    | You want to use an eligible ChatGPT plan without an API key              | ChatGPT sign-in and plan permission    |
+| **Local GGUF** | You want Vectra to load and manage a model directly                      | A `.gguf` model and `llama-server` |
+| **Local API**  | LM Studio, LocalAI, vLLM, Jan, or another server already hosts the model | An OpenAI-compatible endpoint          |
+| **Ollama**     | You already manage models with Ollama                                    | A running Ollama installation          |
+| **Cloud API**  | You want a hosted OpenAI, Anthropic, or Gemini model                     | Provider API key                       |
+
+### Continue with ChatGPT
+
+Select **ChatGPT** before **API Key** in the Vectra sidebar. Vectra opens the system browser for OpenAI sign-in and consent, then returns to VS Code and shows the models available to that account. Eligible requests use the connected ChatGPT plan; no OpenAI API key is required.
+
+ChatGPT credentials are stored in VS Code's protected SecretStorage. Vectra requests only the account identity and plan-use permissions required for inference, uses the supported Responses API with response storage disabled, and never reads ChatGPT conversations. You can select the ChatGPT button again to change model or sign out.
+
+ChatGPT is a model connection, not a replacement for Vectra's harness. Agent mode still collects approved workspace context, proposes reviewed edits, runs confirmed terminal commands, uses attachments, and coordinates Vectra's specialized skills. Anthropic/Claude remains available through its documented API-key connection; Vectra does not reuse private tokens from other extensions.
 
 Local GGUF inference supports:
 
@@ -131,17 +140,17 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md).
 
 Open the Command Palette and run:
 
-| Command | Purpose |
-| --- | --- |
-| **Vectra: Open Vectra** | Focus the Vectra sidebar |
-| **Vectra: Check Selection with Vectra** | Ask about selected editor text |
-| **Vectra: Select Local GGUF Model** | Find or choose a GGUF model |
-| **Vectra: Download Model** | Find and download a compatible model |
-| **Vectra: Configure API Key** | Configure local or cloud access |
-| **Vectra: Select AI Model** | Change the active model |
-| **Vectra: Test Model Connection** | Validate the current provider |
-| **Vectra: Attach Files** | Add documents or images to the chat |
-| **Vectra: Show Vectra Logs** | Inspect model and runtime diagnostics |
+| Command                                       | Purpose                               |
+| --------------------------------------------- | ------------------------------------- |
+| **Vectra: Open Vectra**                 | Focus the Vectra sidebar              |
+| **Vectra: Check Selection with Vectra** | Ask about selected editor text        |
+| **Vectra: Select Local GGUF Model**     | Find or choose a GGUF model           |
+| **Vectra: Download Model**              | Find and download a compatible model  |
+| **Vectra: Configure API Key**           | Configure local or cloud access       |
+| **Vectra: Select AI Model**             | Change the active model               |
+| **Vectra: Test Model Connection**       | Validate the current provider         |
+| **Vectra: Attach Files**                | Add documents or images to the chat   |
+| **Vectra: Show Vectra Logs**            | Inspect model and runtime diagnostics |
 
 You can also select code in the editor, right-click it, and choose **Check Selection with Vectra**.
 
@@ -177,7 +186,7 @@ Run **Vectra: Show Vectra Logs** and inspect the **Vectra · llama.cpp** output 
 - macOS, Windows, or Linux
 - Enough RAM or VRAM for the selected model
 - `llama-server` only for directly loaded GGUF models
-- An API key only when the selected provider requires one
+- ChatGPT sign-in or an API key only when the selected provider requires one
 
 ## Development
 

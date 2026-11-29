@@ -15,6 +15,7 @@ import { PlanManager } from '../state/PlanManager';
 import { TodoManager } from '../state/TodoManager';
 import { AgentRuntimeEvent, AgentSession } from '../agent/AgentSession';
 import { LocalChatHistory } from '../history/LocalChatHistory';
+import { ChatGPTAuthManager } from '../auth/chatgpt';
 
 interface WebviewMessage {
   type: string;
@@ -53,6 +54,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     private readonly plans: PlanManager,
     private readonly diffs: DiffContentProvider,
     private readonly credentials: LocalCredentialStore,
+    private readonly chatgpt: ChatGPTAuthManager,
     private readonly localLlama: LlamaCppRuntime,
     private readonly attachmentService: AttachmentService,
     private readonly workspaceState: vscode.Memento,
@@ -247,6 +249,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         case 'setApiKey':
           await vscode.commands.executeCommand('vectra.setApiKey');
           break;
+        case 'connectChatGPT':
+          await vscode.commands.executeCommand('vectra.connectChatGPT');
+          break;
         case 'selectLocalModel':
           await vscode.commands.executeCommand('vectra.selectLocalModel');
           break;
@@ -415,7 +420,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     const config = getConfig();
     const activePlan = this.plans.get();
     const isLocal = config.provider === 'llamaCpp' || config.provider === 'ollama';
-    const hasKey = isLocal || config.provider === 'openaiCompatible' || await this.credentials.has(config.provider);
+    const chatgptConnected = await this.chatgpt.isSignedIn();
+    const hasKey = isLocal || config.provider === 'openaiCompatible' || (config.provider === 'chatgpt' ? chatgptConnected : await this.credentials.has(config.provider));
+    const chatgptIdentity = await this.chatgpt.identity();
     const localModelName = config.provider === 'llamaCpp'
       ? (config.localModelPath ? path.basename(config.localModelPath) : '')
       : config.provider === 'ollama'
@@ -439,6 +446,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       localModelRunning: config.provider === 'llamaCpp' && this.localLlama.isReady,
       visionEnabled: config.provider === 'llamaCpp' && this.localLlama.visionEnabled,
       hasKey,
+      chatgptConnected,
+      chatgptAccount: chatgptIdentity?.email || '',
       isLocal,
       workspaceTrusted: vscode.workspace.isTrusted,
       deviceMode: config.deviceMode,
@@ -497,7 +506,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 <main id="app">
 <header class="topbar"><div class="brand-wrap"><img class="brand-icon" src="${icon}" alt=""/><span class="brand">Vectra</span></div><button id="settingsButton" class="settings-button" title="Vectra settings" aria-label="Vectra settings">⚙</button></header>
 <details id="historyPanel" class="history-panel"><summary>Local history</summary><div id="chatHistory" class="chat-history"></div></details>
-<section class="connection-bar"><button id="apiKeyButton" class="connection-button">API Key</button><button id="localModelButton" class="connection-button">Local Model</button><button id="testButton" class="connection-button">Test</button><button id="downloadModelButton" class="connection-button">Download Model</button></section>
+<section class="connection-bar"><button id="chatgptButton" class="connection-button" title="Use your ChatGPT plan">ChatGPT</button><button id="apiKeyButton" class="connection-button">API Key</button><button id="localModelButton" class="connection-button">Local Model</button><button id="testButton" class="connection-button">Test</button><button id="downloadModelButton" class="connection-button">Download</button></section>
 <nav class="modes"><button class="mode active" data-mode="agent">Agent</button><button class="mode" data-mode="ask">Ask</button><button class="mode" data-mode="selection">Check Selection</button></nav>
 <section id="messages" class="messages" aria-live="polite"></section>
 <section class="composer-wrap"><div id="attachments" class="attachment-list"></div><textarea id="prompt" rows="3" placeholder="Ask Vectra…"></textarea><div class="composer-actions"><div class="left-actions"><button id="attachButton" class="secondary">＋ File</button><button id="clearButton" class="secondary">New Chat</button></div><button id="sendButton" class="primary">Send</button><button id="stopButton" class="danger hidden">Stop</button></div></section>

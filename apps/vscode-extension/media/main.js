@@ -29,7 +29,7 @@
   let state = {
     messages: [], history: [], proposals: [], todos: [], plan: null, attachments: [], busy: false,
     provider: 'llamaCpp', model: '', localModelName: '', localModelRunning: false,
-    visionEnabled: false, hasKey: true, isLocal: true, workspaceTrusted: true,
+    visionEnabled: false, hasKey: true, chatgptConnected: false, chatgptAccount: '', isLocal: true, workspaceTrusted: true,
     deviceMode: 'auto', gpuInfo: '', theme: 'auto'
   };
 
@@ -37,7 +37,7 @@
   const els = {
     messages: $('messages'), history: $('chatHistory'), historyPanel: $('historyPanel'), attachments: $('attachments'),
     prompt: $('prompt'), send: $('sendButton'), stop: $('stopButton'), attach: $('attachButton'),
-    clear: $('clearButton'), api: $('apiKeyButton'), local: $('localModelButton'), test: $('testButton'),
+    clear: $('clearButton'), chatgpt: $('chatgptButton'), api: $('apiKeyButton'), local: $('localModelButton'), test: $('testButton'),
     download: $('downloadModelButton'),
     settings: $('settingsButton'), dialog: $('settingsDialog'), runtime: $('runtimeInfo'),
     capability: $('capabilityInfo'), advanced: $('advancedSettingsButton'), support: $('supportButton'),
@@ -61,6 +61,7 @@
     if (els.historyPanel.open) vscode.postMessage({ type: 'refreshHistory' });
   });
   els.api.addEventListener('click', () => vscode.postMessage({ type: 'setApiKey' }));
+  els.chatgpt.addEventListener('click', () => vscode.postMessage({ type: 'connectChatGPT' }));
   els.local.addEventListener('click', () => vscode.postMessage({ type: 'selectLocalModel' }));
   els.test.addEventListener('click', () => vscode.postMessage({ type: 'testConnection' }));
   els.download.addEventListener('click', () => vscode.postMessage({ type: 'downloadModel' }));
@@ -264,11 +265,15 @@
 
   function renderConnections() {
     const provider = providerLabel(state.provider);
-    els.api.textContent = state.isLocal ? 'API Key' : `API · ${shortName(state.model || provider, 18)}`;
+    const isChatGPT = state.provider === 'chatgpt';
+    els.chatgpt.textContent = state.chatgptConnected ? `GPT · ${shortName(state.model || state.chatgptAccount || 'Connected', 13)}` : 'ChatGPT';
+    els.chatgpt.title = state.chatgptConnected ? `ChatGPT connected as ${state.chatgptAccount || 'current account'}` : 'Continue with ChatGPT';
+    els.api.textContent = state.isLocal || isChatGPT ? 'API Key' : `API · ${shortName(state.model || provider, 14)}`;
     els.local.textContent = state.localModelName ? `Local · ${shortName(state.localModelName, 17)}` : 'Local Model';
     els.local.classList.toggle('active-connection', state.isLocal);
-    els.api.classList.toggle('active-connection', !state.isLocal);
-    els.api.classList.toggle('warning', !state.isLocal && !state.hasKey);
+    els.chatgpt.classList.toggle('active-connection', isChatGPT);
+    els.api.classList.toggle('active-connection', !state.isLocal && !isChatGPT);
+    els.api.classList.toggle('warning', !state.isLocal && !isChatGPT && !state.hasKey);
     els.test.disabled = state.busy;
     els.download.disabled = state.busy;
   }
@@ -715,7 +720,9 @@
     if (!els.runtime) return;
     const status = state.provider === 'llamaCpp'
       ? (state.localModelRunning ? 'Ready' : 'Stopped')
-      : (state.hasKey ? 'Configured' : 'API key required');
+      : state.provider === 'chatgpt'
+        ? (state.chatgptConnected ? `Connected · ${state.chatgptAccount}` : 'Sign-in required')
+        : (state.hasKey ? 'Configured' : 'API key required');
     els.runtime.replaceChildren(
       row('Status', status),
       row('Provider', providerLabel(state.provider)),
@@ -927,7 +934,7 @@
 
   function providerLabel(provider) {
     return ({
-      llamaCpp: 'Local llama.cpp', ollama: 'Ollama', openai: 'OpenAI',
+      llamaCpp: 'Local llama.cpp', ollama: 'Ollama', chatgpt: 'ChatGPT', openai: 'OpenAI',
       anthropic: 'Anthropic', gemini: 'Gemini', openaiCompatible: 'OpenAI-compatible'
     })[provider] || provider;
   }

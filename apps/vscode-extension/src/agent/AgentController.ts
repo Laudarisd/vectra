@@ -87,7 +87,7 @@ export class AgentController {
     }
 
     const config = getConfig();
-    if (!config.model) throw new Error('No model selected. Choose API Key or Local Model first.');
+    if (!config.model) throw new Error('No model selected. Connect ChatGPT, configure an API key, or choose a Local Model first.');
 
     const provider = await this.providers.getProvider();
 

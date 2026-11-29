@@ -2,7 +2,7 @@
   "name": "vectra-ai",
   "displayName": "Vectra AI",
   "description": "A fast AI coding agent for VS Code with local CPU/GPU and cloud model support. Understand your repo, review edits, and run approved commands.",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "publisher": "laudarisd",
   "license": "SEE LICENSE IN LICENSE.txt",
   "engines": {
@@ -49,6 +49,11 @@
         "title": "Check Selection with Vectra",
         "category": "Vectra",
         "icon": "$(search)"
+      },
+      {
+        "command": "vectra.connectChatGPT",
+        "title": "Continue with ChatGPT",
+        "category": "Vectra"
       },
       {
         "command": "vectra.setApiKey",
@@ -150,6 +155,7 @@
           "type": "string",
           "enum": [
             "llamaCpp",
+            "chatgpt",
             "openai",
             "anthropic",
             "gemini",
@@ -158,6 +164,7 @@
           ],
           "enumDescriptions": [
             "Local GGUF model launched through llama.cpp.",
+            "Eligible ChatGPT plan connected with secure browser sign-in.",
             "OpenAI API using your locally stored key.",
             "Anthropic Claude API using your locally stored key.",
             "Google Gemini API using your locally stored key.",
@@ -443,7 +450,8 @@
     "test:web": "npm test --prefix ../web"
   },
   "dependencies": {
-    "deepagents": "1.13.1"
+    "deepagents": "1.13.1",
+    "jose": "^6.1.3"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

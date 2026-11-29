@@ -13,7 +13,7 @@ import { LlamaCppRuntime } from '../runtime/llama/LlamaCppRuntime';
 import { EditProposalManager } from '../workspace/EditProposalManager';
 import { PlanManager } from '../state/PlanManager';
 import { TodoManager } from '../state/TodoManager';
-import { AgentRuntimeEvent, AgentSession } from '../core';
+import { AgentRuntimeEvent, AgentSession } from '../agent/AgentSession';
 import { LocalChatHistory } from '../history/LocalChatHistory';
 
 interface WebviewMessage {

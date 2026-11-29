@@ -1,8 +1,8 @@
-// Beginner guide: Handles a tt ac hm en ts responsibilities for Vectra.
+// Attachment tools exposed to the agent harness.
 import { VectraDeepTool, VectraToolDefinition } from './contracts';
 import { z } from 'zod';
-import { VectraAttachmentRecord } from '../document';
-export type { VectraAttachmentRecord } from '../document';
+import { VectraAttachmentRecord } from '../documents';
+export type { VectraAttachmentRecord } from '../documents';
 
 /** Metadata for the attachment tools below -- not part of VECTRA_TOOL_DEFINITIONS
  * since they only exist on the web surface (uploaded files, not a workspace). */

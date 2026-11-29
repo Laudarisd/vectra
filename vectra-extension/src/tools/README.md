@@ -1,4 +1,4 @@
-# Shared Vectra tools
+# Vectra tools
 
 This directory is the source of truth for tool contracts, metadata, routing,
 and host-neutral implementations used by Vectra Extension and Vectra Web.

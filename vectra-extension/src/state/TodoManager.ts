@@ -1,5 +1,5 @@
 // Beginner guide: Handles t od om an ag er responsibilities for Vectra.
-import { TodoState } from '../core';
+import { TodoState } from '../agent/AgentSession';
 import { TodoItem } from '../types';
 
 /**

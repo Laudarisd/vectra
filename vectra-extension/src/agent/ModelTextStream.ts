@@ -1,4 +1,4 @@
-// Beginner guide: Splits a model's live token stream into two channels.
+// Splits a model's live token stream into visible output and private reasoning.
 // Reasoning models wrap private planning in <think>...</think>. This filter
 // sends everything outside those tags to onVisible (the chat answer) and
 // everything inside them to onThinking (the collapsible "Thinking..." UI).

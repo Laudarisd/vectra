@@ -1,4 +1,4 @@
-// Beginner guide: Defines shared TypeScript data shapes so related modules agree on the same values.
+// Shared document and attachment data contracts.
 /** Provider-neutral representation of one uploaded or derived document part. */
 export interface VectraAttachmentRecord {
   name: string;

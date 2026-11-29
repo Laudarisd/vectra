@@ -3,9 +3,9 @@
 export {
   buildLlamaRuntimeProfile,
   parseLlamaServerFlags
-} from '../../core';
+} from '../../models/runtimeProfile';
 export type {
   LlamaRuntimeMode,
   LlamaRuntimeProfile,
   LlamaRuntimeProfileInput
-} from '../../core';
+} from '../../models/runtimeProfile';

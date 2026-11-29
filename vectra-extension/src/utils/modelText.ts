@@ -11,6 +11,5 @@ export function visibleModelText(raw: string): string {
     .trim();
 }
 
-// The streaming think-tag filter now lives in the shared core (with a second
-// onThinking channel), so the extension and web split streams identically.
-export { VisibleModelTextStream } from '../core/agent/modelTextStream';
+// The streaming think-tag filter lives with the agent runtime.
+export { VisibleModelTextStream } from '../agent/ModelTextStream';

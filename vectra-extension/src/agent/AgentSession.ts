@@ -1,4 +1,4 @@
-// Beginner guide: Handles s es si on responsibilities for Vectra.
+// Owns agent session state, approvals, plans, todos, and runtime events.
 // Shared state and lifecycle primitives for every Vectra agent session.
 export type AgentMessageRole = 'user' | 'assistant' | 'system' | 'tool';
 

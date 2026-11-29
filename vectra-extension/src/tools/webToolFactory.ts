@@ -1,16 +1,16 @@
-// Beginner guide: Collects and re-exports the public pieces from this folder.
+// Builds portable web and attachment tools for agent workflows.
 import { z } from 'zod';
-import { VectraDeepTool, VectraHostToolExecutor } from '../contracts';
-import { ATTACHMENT_TOOL_DEFINITIONS, createAttachmentTools, VectraAttachmentRecord } from '../attachments';
-import { VECTRA_TOOL_DEFINITIONS } from '../catalog';
-import { toHostToolExecutor } from '../deepTools';
-import { DOCUMENT_EXTRACTION_TOOL_DEFINITION, createDocumentExtractionTool } from './documentExtractionTool';
-import { searchWeb, fetchWebPage } from './liveWeb';
-import { IMAGE_TOOL_DEFINITIONS, createImageTools, VectraImageBox, VectraImageToolOptions } from './imageTools';
+import { VectraDeepTool, VectraHostToolExecutor } from './contracts';
+import { ATTACHMENT_TOOL_DEFINITIONS, createAttachmentTools, VectraAttachmentRecord } from './attachments';
+import { VECTRA_TOOL_DEFINITIONS } from './catalog';
+import { toHostToolExecutor } from './deepTools';
+import { DOCUMENT_EXTRACTION_TOOL_DEFINITION, createDocumentExtractionTool } from './web/documentExtractionTool';
+import { searchWeb, fetchWebPage } from './web/liveWeb';
+import { IMAGE_TOOL_DEFINITIONS, createImageTools, VectraImageBox, VectraImageToolOptions } from './web/imageTools';
 
-export * from './documentExtractionTool';
-export * from './liveWeb';
-export * from './imageTools';
+export * from './web/documentExtractionTool';
+export * from './web/liveWeb';
+export * from './web/imageTools';
 
 // view/title/boxes are display hints for the browser's split image viewer.
 export interface VectraWebArtifact { name: string; mime: string; base64: string; previewText?: string; view?: 'image'; title?: string; boxes?: VectraImageBox[] }

@@ -14,14 +14,13 @@ vectra-web/                  Browser application
 ```text
 vectra-extension/
 |-- src/
-|   |-- agent/               Conversation orchestration and host dispatch
-|   |-- core/                Extension-owned agent runtime and contracts
-|   |-- documents/           Attachment parsing and document codecs
-|   |-- models/              Model discovery, catalog, and downloads
+|   |-- agent/               Orchestration, runtime, sessions, and host dispatch
+|   |-- documents/           Attachment parsing, contracts, and document codecs
+|   |-- models/              Model discovery, runtime policy, catalog, and downloads
 |   |-- providers/           Cloud and local provider clients
 |   |-- runtime/llama/       llama.cpp process and launch policy
 |   |-- state/               Plan and todo session state
-|   |-- tools/               Non-workspace host tools
+|   |-- tools/               Tool contracts, catalogs, policy, and implementations
 |   |-- ui/                  VS Code webview provider
 |   |-- workspace/           Guarded workspace, Git, and command operations
 |   `-- extension.ts         Extension composition root
@@ -54,7 +53,7 @@ vectra-web/
 - `EditProposalManager` owns pending reviewed edits.
 - `WorkspacePathOperations` owns confirmed directory and path changes.
 - `LlamaCppRuntime` owns the local llama-server process.
-- Each product owns its core. A core change must be applied and tested in both products when the behavior should remain aligned.
+- The Extension owns its unified source domains. Cross-product behavior should be ported deliberately and tested in each product rather than maintained as a duplicate Extension `core` tree.
 
 ## Build commands
 

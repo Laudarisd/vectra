@@ -5,7 +5,7 @@ const {
   VECTRA_TOOL_DEFINITIONS,
   VECTRA_SUBAGENT_ROLES,
   buildVectraSubagentSpecs
-} = require('../build/core');
+} = require('../build');
 
 const EXPECTED_ROLE_NAMES = ['planner', 'researcher', 'coder', 'tester', 'reviewer', 'security', 'documentation'];
 

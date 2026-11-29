@@ -21,7 +21,7 @@ const {
   createWebTools,
   createVectraHostTools,
   createVectraDiscoveryTools
-} = require('../build/core');
+} = require('../build');
 const { tool } = require('langchain');
 const { z } = require('zod');
 
@@ -154,7 +154,7 @@ test('model-driven tool discovery exposes and gates canonical host capabilities'
 });
 
 test('tool discovery understands common capability aliases without duplicating tools', () => {
-  const { searchToolCatalog } = require('../build/core');
+  const { searchToolCatalog } = require('../build');
   assert.equal(searchToolCatalog(VECTRA_TOOL_DEFINITIONS, 'generate_folder_files')[0].name, 'propose_files');
   assert.equal(searchToolCatalog(VECTRA_TOOL_DEFINITIONS, 'parse_files')[0].name, 'read_files');
   assert.equal(new Set(VECTRA_TOOL_DEFINITIONS.map((item) => item.name)).size, VECTRA_TOOL_DEFINITIONS.length);
@@ -367,7 +367,7 @@ test('shared tool catalog and factories serve extension and web adapters', async
 // Deep runs are unbounded unless the user opts into an explicit cap; every
 // derived budget (12-step default included) ended real work mid-run.
 test('the Deep Agents recursion limit is unbounded unless explicitly capped', () => {
-  const { resolveRecursionLimit, isRecursionLimitError } = require('../build/core');
+  const { resolveRecursionLimit, isRecursionLimitError } = require('../build');
 
   assert.equal(resolveRecursionLimit({ maxSteps: 12 }), Number.MAX_SAFE_INTEGER, 'no explicit cap means unlimited');
   assert.equal(resolveRecursionLimit({ maxSteps: 1 }), Number.MAX_SAFE_INTEGER, 'maxSteps no longer derives a graph budget');
@@ -386,7 +386,7 @@ test('the Deep Agents recursion limit is unbounded unless explicitly capped', ()
 });
 
 test('a run that exhausts its step budget ends as an answer, not a raw graph error', async () => {
-  const { VectraDeepAgentRuntime } = require('../build/core');
+  const { VectraDeepAgentRuntime } = require('../build');
   const events = new AgentEventStream();
   const seen = [];
   events.subscribe((event) => seen.push(event.type));
@@ -418,7 +418,7 @@ test('a run that exhausts its step budget ends as an answer, not a raw graph err
 // the whole request, handing the user "Let me first read ChatViewProvider…" as
 // the final answer. Two prompts in a row produced the same stalled sentence.
 test('a narrated-but-uncalled tool is retried instead of ending the request', async () => {
-  const { announcesPendingAction } = require('../build/core');
+  const { announcesPendingAction } = require('../build');
   const sent = [];
   const provider = {
     async completeWithTools(request) {
@@ -467,7 +467,7 @@ test('a genuine final answer is never re-asked into an unnecessary tool call', a
 // reply was internal reasoning, or one cut off mid-<think>), the final answer
 // used to be scavenged from a mid-run narration written before the tool ran.
 test('an empty closing turn is answered from the run, not from a stale narration', async () => {
-  const { VectraDeepAgentRuntime } = require('../build/core');
+  const { VectraDeepAgentRuntime } = require('../build');
   const events = new AgentEventStream();
   const seen = [];
   events.subscribe((event) => seen.push(event.type));
@@ -505,7 +505,7 @@ test('an empty closing turn is answered from the run, not from a stale narration
 });
 
 test('a real closing answer is used as-is, with no extra model call', async () => {
-  const { VectraDeepAgentRuntime } = require('../build/core');
+  const { VectraDeepAgentRuntime } = require('../build');
   let completions = 0;
   const runtime = new VectraDeepAgentRuntime({
     provider: { async complete() { completions++; return 'unused'; } },

@@ -1,4 +1,4 @@
-// Beginner guide: Web-only image tools for the split viewer panel.
+// Image inspection and artifact tools for the split viewer panel.
 // show_image re-displays an uploaded image or one page of an uploaded PDF,
 // optionally highlighting regions the model found (bounding boxes);
 // fetch_image downloads a public web image and shows it the same way;

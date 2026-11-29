@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.3
+
+- Consolidated the extension agent runtime, tools, document utilities, and model utilities into one canonical source location per domain.
+- Preserved extension behavior and release packaging while removing duplicate source-folder structure.
+
 ## 1.1.8
 
 - Added persistent multi-source research runs in the VS Code extension so Vectra can continue searching, compare evidence, and recover from individual web-tool failures instead of stopping after the first result.

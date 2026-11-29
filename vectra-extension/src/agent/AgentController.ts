@@ -20,7 +20,9 @@ import { ExtensionToolExecutor } from './ExtensionToolExecutor';
 import { buildChatSystemPrompt, buildSystemPrompt, parseAgentEnvelope } from './protocol';
 import { classifyTurn, formatRecentHistory, isStatusOnlyReply } from './ConversationContext';
 import { AGENT_TOOL_DEFINITIONS } from './ExtensionToolCatalog';
-import { AgentEventStream, buildVectraSubagentSpecs, createVectraDiscoveryTools, createVectraHostTools, describeDeepAgentTool, VectraDeepAgentRuntime } from '../core';
+import { AgentEventStream } from './AgentSession';
+import { VectraDeepAgentRuntime } from './DeepAgentRuntime';
+import { buildVectraSubagentSpecs, createVectraDiscoveryTools, createVectraHostTools, describeDeepAgentTool } from '../tools';
 import { Semaphore } from '../utils/concurrency';
 
 const MAX_DELEGATIONS_PER_RUN = 3;

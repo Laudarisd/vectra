@@ -1,6 +1,6 @@
-// Beginner guide: Handles d oc um en te xt ra ct io nt oo l responsibilities for Vectra.
+// Structured extraction tools for uploaded documents.
 import { z } from 'zod';
-import { formatDocumentTable } from '../../document';
+import { formatDocumentTable } from '../../documents';
 import { VectraDeepTool, VectraToolDefinition } from '../contracts';
 
 const valueSchema = z.union([z.string(), z.number(), z.boolean()]).nullable();

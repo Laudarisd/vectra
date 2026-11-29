@@ -18,7 +18,7 @@ export {
   SCOPED_TIME_BUDGET_MS,
   searchGgufModels,
   storageModelDirectories
-} from '../core';
+} from './discovery';
 export type {
   DiscoveredGgufModel,
   DiscoveredLocalModel,
@@ -26,4 +26,4 @@ export type {
   DiscoveredRuntimeModel,
   GgufScanOptions,
   InstalledModelInventory
-} from '../core';
+} from './discovery';

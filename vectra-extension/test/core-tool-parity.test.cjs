@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { VECTRA_TOOL_DEFINITIONS, describeVectraTool } = require('../build/core');
+const { VECTRA_TOOL_DEFINITIONS, describeVectraTool } = require('../build');
 const { AGENT_ACTION_SCHEMA, AGENT_TOOL_DEFINITIONS } = require('../build/agent/ExtensionToolCatalog.js');
 
 test('extension exposes every canonical core host tool', () => {

@@ -2,25 +2,24 @@
 
 ## Products
 
-- `src/` contains the VS Code extension, including its product-owned core in `src/core/`.
+- `src/` contains the VS Code extension with each domain in one canonical folder.
 - `../vectra-web/` is the standalone web application, including its product-owned core in `core/`.
 - The two products do not depend on a repository-level shared package or generated copies of one another.
 
 ## Extension domains
 
-- `src/agent/` - orchestration and extension tool adapters.
-- `src/core/` - the Extension's agent runtime, model rules, and tool contracts.
+- `src/agent/` - orchestration, runtime, sessions, and extension tool adapters.
 - `src/documents/` - attachment parsing and document codecs.
 - `src/models/` - discovery, catalog, download, and recommendations.
 - `src/providers/` - cloud and local API provider clients.
 - `src/runtime/llama/` - llama.cpp installation, launch, and runtime profiling.
 - `src/state/` - plans and todos.
-- `src/tools/` - network-facing tools.
+- `src/tools/` - tool contracts, catalogs, policy, subagents, and network-facing implementations.
 - `src/workspace/` - workspace reads, reviewed edits, Git, and approved commands.
 
 ## Safety boundary
 
-The Extension core never receives direct VS Code workspace or shell access. It invokes guarded host tools that preserve workspace boundaries, sensitive-file policy, plan approval, edit review, and command confirmation. Vectra Web's core exposes only uploaded/generated-file tools and does not provide arbitrary browser filesystem access.
+The agent runtime never receives direct VS Code workspace or shell access. It invokes guarded host tools that preserve workspace boundaries, sensitive-file policy, plan approval, edit review, and command confirmation. Vectra Web's core exposes only uploaded/generated-file tools and does not provide arbitrary browser filesystem access.
 
 ## Local model lifecycle
 

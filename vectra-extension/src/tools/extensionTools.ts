@@ -1,5 +1,5 @@
-// Beginner guide: Collects and re-exports the public pieces from this folder.
-import { VECTRA_TOOL_DEFINITIONS } from '../catalog';
+// Extension-specific view of the canonical tool catalog.
+import { VECTRA_TOOL_DEFINITIONS } from './catalog';
 
 /** Canonical inventory consumed by the VS Code host adapter. Platform code
  * stays in the extension because it requires VS Code trust, diagnostics, diff,

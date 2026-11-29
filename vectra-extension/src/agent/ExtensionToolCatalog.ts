@@ -3,7 +3,7 @@ import { AgentAction } from '../types';
 import {
   EXTENSION_TOOL_DEFINITIONS,
   VectraToolDefinition
-} from '../core';
+} from '../tools';
 
 type ToolDefinition = VectraToolDefinition<AgentAction['type']>;
 type CoreToolName = (typeof EXTENSION_TOOL_DEFINITIONS)[number]['name'];

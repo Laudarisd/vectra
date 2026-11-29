@@ -1,5 +1,5 @@
 // Beginner guide: Handles p la nm an ag er responsibilities for Vectra.
-import { PlanState } from '../core';
+import { PlanState } from '../agent/AgentSession';
 import { Plan } from '../types';
 
 /**

@@ -1,4 +1,4 @@
-// Beginner guide: This one small file gives Vectra live internet access.
+// Live web search, page fetching, and image retrieval.
 // It has exactly two jobs:
 //   searchWeb()    - find pages for a query (keyless DuckDuckGo HTML scrape)
 //   fetchWebPage() - read one public page as plain text (like `curl` + cleanup)

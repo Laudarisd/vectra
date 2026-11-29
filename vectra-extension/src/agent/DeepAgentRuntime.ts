@@ -1,4 +1,4 @@
-// Beginner guide: Handles d ee pa ge nt ru nt im e responsibilities for Vectra.
+// Adapts Vectra providers and tools to the Deep Agents runtime.
 import { AIMessage, BaseMessage, HumanMessage } from '@langchain/core/messages';
 import { BaseCallbackHandler } from '@langchain/core/callbacks/base';
 import { BaseChatModel, BaseChatModelCallOptions, BindToolsInput } from '@langchain/core/language_models/chat_models';
@@ -8,7 +8,7 @@ import { createDeepAgent, StateBackend } from 'deepagents';
 import type { AnyBackendProtocol, AnySubAgent, FilesystemPermission, SubAgent } from 'deepagents';
 import { todoListMiddleware, tool } from 'langchain';
 import { z } from 'zod';
-import type { AgentEventStream } from './session';
+import type { AgentEventStream } from './AgentSession';
 import { VectraDeepTool } from '../tools/contracts';
 import { VectraSubagentSpec } from '../tools/subagents';
 

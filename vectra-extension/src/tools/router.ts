@@ -1,5 +1,5 @@
-// Beginner guide: Handles r ou te r responsibilities for Vectra.
-import type { AgentEventStream } from '../index';
+// Routes validated tool actions to host implementations.
+import type { AgentEventStream } from '../agent/AgentSession';
 
 export type ToolHandler<TAction, TContext, TResult> = (action: TAction, context: TContext) => Promise<TResult> | TResult;
 

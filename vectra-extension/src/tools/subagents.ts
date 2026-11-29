@@ -1,4 +1,4 @@
-// Beginner guide: Handles s ub ag en ts responsibilities for Vectra.
+// Role definitions and isolated tool sets for specialized subagents.
 import { VectraDeepTool, VectraHostToolExecutor, VectraToolDefinition, VectraToolRisk } from './contracts';
 import { createVectraDiscoveryTools, createVectraHostTools } from './deepTools';
 

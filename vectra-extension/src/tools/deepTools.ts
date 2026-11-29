@@ -1,4 +1,4 @@
-// Beginner guide: Handles d ee pt oo ls responsibilities for Vectra.
+// Adapters between Vectra host tools and Deep Agents tools.
 import { VectraDeepTool, VectraHostToolExecutor, VectraToolDefinition } from './contracts';
 import { z } from 'zod';
 

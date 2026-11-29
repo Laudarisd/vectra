@@ -19,6 +19,6 @@ debug.log
 *.sqlite-shm
 
 # Generated extension bundles
-vectra-extension/generated/
-vectra-extension/build/
-vectra-web/core/dist/
+apps/vscode-extension/generated/
+apps/vscode-extension/build/
+apps/web/core/dist/

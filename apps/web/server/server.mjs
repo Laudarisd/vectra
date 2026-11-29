@@ -32,7 +32,7 @@ const{AgentSession,VectraDeepAgentRuntime,VisibleModelTextStream,createWebTools,
 // Throttles tool calls made by Deep Agents role subagents (planner/researcher/
 // coder/tester/reviewer/security/documentation) so several of them can't hammer
 // one local llama.cpp process or a rate-limited cloud endpoint at once. Not a
-// claim of true parallel inference -- see vectra-extension's maxConcurrentSubagents.
+// claim of true parallel inference -- see the VS Code extension's maxConcurrentSubagents.
 const MAX_CONCURRENT_SUBAGENTS=Number(process.env.VECTRA_MAX_CONCURRENT_SUBAGENTS||2);
 const conversationAttachmentCache=new Map();
 const MAX_CACHED_CONVERSATIONS=3;

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Laudarisd/vectra/main/vectra-extension/media/VectraLogo.png" alt="Vectra Web logo" width="128" height="128">
+  <img src="https://raw.githubusercontent.com/Laudarisd/vectra/main/apps/vscode-extension/media/VectraLogo.png" alt="Vectra Web logo" width="128" height="128">
 </p>
 
 <h1 align="center">Vectra Web</h1>
@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../vectra-extension"><img src="https://img.shields.io/badge/Also_available-VS_Code_Extension-007ACC?logo=visualstudiocode" alt="Vectra AI for VS Code"></a>
+  <a href="../vscode-extension"><img src="https://img.shields.io/badge/Also_available-VS_Code_Extension-007ACC?logo=visualstudiocode" alt="Vectra AI for VS Code"></a>
   <a href="https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai"><img src="https://img.shields.io/badge/Visual_Studio_Marketplace-Install_Vectra_AI-007ACC?logo=visualstudiocode" alt="Install Vectra AI from the Visual Studio Marketplace"></a>
   <a href="https://github.com/ggml-org/llama.cpp"><img src="https://img.shields.io/badge/Models-CPU%20%7C%20GPU%20%7C%20Cloud-2ea44f" alt="CPU, GPU, and cloud model support"></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-Proprietary-orange" alt="Proprietary license"></a>
@@ -39,7 +39,7 @@ Run it with a GGUF model on CPU or GPU, connect an OpenAI-compatible inference s
 Requirements: Node.js 22.13 or newer.
 
 ```bash
-cd vectra-web
+cd apps/web
 npm install
 npm start
 ```
@@ -210,7 +210,7 @@ Start the local runtime first, select **Scan this PC again**, or add the folder 
 Install the web dependencies before starting the server:
 
 ```bash
-cd vectra-web
+cd apps/web
 npm install
 npm start
 ```
@@ -236,7 +236,7 @@ The production build compiles the shared core, copies browser assets into `dist`
 ## Related links
 
 - [Main Vectra documentation](../README.md)
-- [Vectra AI for VS Code](../vectra-extension/README.md)
+- [Vectra AI for VS Code](../vscode-extension/README.md)
 - [Install from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai)
 - [Source and issues](https://github.com/Laudarisd/vectra)
 

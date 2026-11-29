@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Laudarisd/vectra/main/vectra-extension/media/VectraLogo.png" alt="Vectra AI logo" width="128" height="128">
+  <img src="https://raw.githubusercontent.com/Laudarisd/vectra/main/apps/vscode-extension/media/VectraLogo.png" alt="Vectra AI logo" width="128" height="128">
 </p>
 
 <h1 align="center">Vectra AI for VS Code</h1>

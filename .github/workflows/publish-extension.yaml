@@ -26,20 +26,20 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: vectra-extension/package-lock.json
+          cache-dependency-path: apps/vscode-extension/package-lock.json
 
       - name: Install dependencies
-        run: npm ci --prefix vectra-extension
+        run: npm ci --prefix apps/vscode-extension
 
       - name: Validate version
         shell: bash
         run: |
           TAG="${GITHUB_REF_NAME#v}"
-          VERSION=$(node -p "require('./vectra-extension/package.json').version")
+          VERSION=$(node -p "require('./apps/vscode-extension/package.json').version")
           test "$TAG" = "$VERSION"
 
       - name: Package extension
-        run: npm run package --prefix vectra-extension
+        run: npm run package --prefix apps/vscode-extension
 
       - name: Verify publishing credential
         shell: bash
@@ -48,7 +48,7 @@ jobs:
         run: test -n "$VSCE_PAT"
 
       - name: Publish to Marketplace
-        working-directory: vectra-extension
+        working-directory: apps/vscode-extension
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: npx vsce publish --packagePath "vectra-ai-${GITHUB_REF_NAME#v}.vsix"

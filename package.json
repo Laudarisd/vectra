@@ -3,8 +3,8 @@
   "version": "1.2.3",
   "private": true,
   "scripts": {
-    "postinstall": "npm install --prefix vectra-extension && npm install --prefix vectra-web",
-    "build": "npm run build --prefix vectra-extension && npm run build --prefix vectra-web",
-    "test": "npm test --prefix vectra-extension && npm test --prefix vectra-web"
+    "postinstall": "npm install --prefix apps/vscode-extension && npm install --prefix apps/web",
+    "build": "npm run build --prefix apps/vscode-extension && npm run build --prefix apps/web",
+    "test": "npm test --prefix apps/vscode-extension && npm test --prefix apps/web"
   }
 }

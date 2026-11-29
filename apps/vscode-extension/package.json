@@ -437,10 +437,10 @@
     "test": "npm run compile && node --test --experimental-test-isolation=none test/*.test.cjs",
     "test:all": "npm test && npm run test:web",
     "package": "npm test && npm run bundle && npm run check:release && vsce package --no-dependencies",
-    "build:web": "npm run build --prefix ../vectra-web",
-    "web": "npm start --prefix ../vectra-web",
+    "build:web": "npm run build --prefix ../web",
+    "web": "npm start --prefix ../web",
     "build:all": "npm run build && npm run build:web && npm run test:all",
-    "test:web": "npm test --prefix ../vectra-web"
+    "test:web": "npm test --prefix ../web"
   },
   "dependencies": {
     "deepagents": "1.13.1"
@@ -510,6 +510,7 @@
     "esbuild@0.25.12": true
   },
   "overrides": {
+    "path-scurry": "2.0.2",
     "require-from-string": "2.0.2"
   }
 }

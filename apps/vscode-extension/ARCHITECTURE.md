@@ -3,7 +3,7 @@
 ## Products
 
 - `src/` contains the VS Code extension with each domain in one canonical folder.
-- `../vectra-web/` is the standalone web application, including its product-owned core in `core/`.
+- `../web/` is the standalone web application, including its product-owned core in `core/`.
 - The two products do not depend on a repository-level shared package or generated copies of one another.
 
 ## Extension domains

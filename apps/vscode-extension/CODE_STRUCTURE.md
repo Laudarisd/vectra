@@ -5,14 +5,14 @@ The repository contains two independent products:
 ```text
 docs/assets/                 Documentation images
 tools/                       Repository maintenance scripts
-vectra-extension/            VS Code extension
-vectra-web/                  Browser application
+apps/vscode-extension/       VS Code extension
+apps/web/                    Browser application
 ```
 
 ## VS Code extension
 
 ```text
-vectra-extension/
+apps/vscode-extension/
 |-- src/
 |   |-- agent/               Orchestration, runtime, sessions, and host dispatch
 |   |-- documents/           Attachment parsing, contracts, and document codecs
@@ -35,7 +35,7 @@ vectra-extension/
 ## Web application
 
 ```text
-vectra-web/
+apps/web/
 |-- core/
 |   `-- src/                 Web-owned agent runtime and contracts
 |-- public/                  Browser client, HTML, and styles
@@ -57,7 +57,7 @@ vectra-web/
 
 ## Build commands
 
-- From `vectra-extension/`, `npm run compile` builds the intermediate test output.
+- From `apps/vscode-extension/`, `npm run compile` builds the intermediate test output.
 - `npm run build` compiles and creates the single runtime bundle.
 - `npm test` runs the Extension tests; `npm run test:all` also runs canonical Web tests.
 - `npm run build:web` builds the canonical Web product directly.

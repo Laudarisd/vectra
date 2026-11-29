@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="vectra-extension/media/VectraLogo.png" alt="Vectra logo" width="128" height="128">
+  <img src="apps/vscode-extension/media/VectraLogo.png" alt="Vectra logo" width="128" height="128">
 </p>
 
 <h1 align="center">Vectra</h1>
@@ -9,10 +9,10 @@
 </p>
 
 <p align="center">
-  <a href="./vectra-extension"><img src="https://img.shields.io/badge/VS_Code-Extension-007ACC?logo=visualstudiocode" alt="VS Code extension"></a>
-  <a href="./vectra-web"><img src="https://img.shields.io/badge/Web-Local_AI_Workspace-4f46e5" alt="Vectra Web"></a>
+  <a href="./apps/vscode-extension"><img src="https://img.shields.io/badge/VS_Code-Extension-007ACC?logo=visualstudiocode" alt="VS Code extension"></a>
+  <a href="./apps/web"><img src="https://img.shields.io/badge/Web-Local_AI_Workspace-4f46e5" alt="Vectra Web"></a>
   <a href="https://github.com/ggml-org/llama.cpp"><img src="https://img.shields.io/badge/Models-CPU%20%7C%20GPU%20%7C%20Cloud-2ea44f" alt="CPU, GPU, and cloud model support"></a>
-  <a href="./vectra-extension/CHANGELOG.md"><img src="https://img.shields.io/badge/extension-1.2.3-blue" alt="Extension version 1.2.3"></a>
+  <a href="./apps/vscode-extension/CHANGELOG.md"><img src="https://img.shields.io/badge/extension-1.2.3-blue" alt="Extension version 1.2.3"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Proprietary-orange" alt="Proprietary license"></a>
 </p>
 
@@ -39,8 +39,8 @@ Your local model, prompts, files, and chat history remain on your computer unles
 
 | Product | Best for | Documentation |
 | --- | --- | --- |
-| **Vectra AI for VS Code** | Repository-aware coding, reviewed edits, terminal tasks, and local development | [Extension guide](vectra-extension/README.md) |
-| **Vectra Web** | General AI chat, research, attachments, OCR, and document generation | [Web guide](vectra-web/README.md) |
+| **Vectra AI for VS Code** | Repository-aware coding, reviewed edits, terminal tasks, and local development | [Extension guide](apps/vscode-extension/README.md) |
+| **Vectra Web** | General AI chat, research, attachments, OCR, and document generation | [Web guide](apps/web/README.md) |
 
 ## Local model discovery
 
@@ -161,7 +161,7 @@ For a custom endpoint, select **Local API**, enter its OpenAI-compatible base UR
 ### Web app
 
 ```bash
-cd vectra-web
+cd apps/web
 npm install
 npm start
 ```
@@ -184,7 +184,7 @@ A quantized instruction-tuned 3B–4B model is a practical starting point. Large
 Build and test the extension:
 
 ```bash
-cd vectra-extension
+cd apps/vscode-extension
 npm install
 npm run build
 npm test
@@ -195,13 +195,13 @@ Press `F5` in VS Code to open an Extension Development Host.
 Build and test Vectra Web:
 
 ```bash
-cd vectra-web
+cd apps/web
 npm install
 npm run build
 npm test
 ```
 
-Architecture details are in [ARCHITECTURE.md](vectra-extension/ARCHITECTURE.md), [CODE_STRUCTURE.md](vectra-extension/CODE_STRUCTURE.md), and the active roadmap in [TASKS.md](TASKS.md).
+Architecture details are in [ARCHITECTURE.md](apps/vscode-extension/ARCHITECTURE.md), [CODE_STRUCTURE.md](apps/vscode-extension/CODE_STRUCTURE.md), and the active roadmap in [TASKS.md](TASKS.md).
 
 ## Privacy and safety
 
@@ -211,7 +211,7 @@ Architecture details are in [ARCHITECTURE.md](vectra-extension/ARCHITECTURE.md),
 - Workspace edits remain reviewable, and command execution requires approval.
 - API credentials are stored using the product's local credential/session mechanism rather than conversation history.
 
-See [PRIVACY.md](vectra-extension/PRIVACY.md) and [SECURITY.md](vectra-extension/SECURITY.md) for details.
+See [PRIVACY.md](apps/vscode-extension/PRIVACY.md) and [SECURITY.md](apps/vscode-extension/SECURITY.md) for details.
 
 ## Author and license
 

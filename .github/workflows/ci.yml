@@ -12,8 +12,8 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
-            vectra-extension/package-lock.json
-            vectra-web/package-lock.json
-      - run: npm ci --prefix vectra-extension
-      - run: npm ci --prefix vectra-web
-      - run: npm run package --prefix vectra-extension
+            apps/vscode-extension/package-lock.json
+            apps/web/package-lock.json
+      - run: npm ci --prefix apps/vscode-extension
+      - run: npm ci --prefix apps/web
+      - run: npm run package --prefix apps/vscode-extension

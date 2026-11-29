@@ -1,0 +1,54 @@
+name: Publish Vectra AI
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vectra-marketplace-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to VS Marketplace
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: vectra-extension/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --prefix vectra-extension
+
+      - name: Validate version
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          VERSION=$(node -p "require('./vectra-extension/package.json').version")
+          test "$TAG" = "$VERSION"
+
+      - name: Package extension
+        run: npm run package --prefix vectra-extension
+
+      - name: Verify publishing credential
+        shell: bash
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: test -n "$VSCE_PAT"
+
+      - name: Publish to Marketplace
+        working-directory: vectra-extension
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx vsce publish --packagePath "vectra-ai-${GITHUB_REF_NAME#v}.vsix"

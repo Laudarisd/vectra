@@ -15,6 +15,7 @@ import { PlanManager } from '../state/PlanManager';
 import { TodoManager } from '../state/TodoManager';
 import { AgentRuntimeEvent, AgentSession } from '../agent/AgentSession';
 import { LocalChatHistory } from '../history/LocalChatHistory';
+import { ChatGPTAuthManager } from '../auth/chatgpt';
 
 interface WebviewMessage {
   type: string;
@@ -38,6 +39,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private readonly pendingAttachments: Attachment[] = [];
   private readonly messageAttachments = new Map<string, Attachment[]>();
   private abortController?: AbortController;
+  private pendingPlanRevision = '';
   private pendingSelectionCheck = false;
   private activeChatId: string = randomUUID();
   private hasResolvedView = false;
@@ -53,6 +55,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     private readonly plans: PlanManager,
     private readonly diffs: DiffContentProvider,
     private readonly credentials: LocalCredentialStore,
+    private readonly chatgpt: ChatGPTAuthManager,
     private readonly localLlama: LlamaCppRuntime,
     private readonly attachmentService: AttachmentService,
     private readonly workspaceState: vscode.Memento,
@@ -174,8 +177,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           break;
         case 'accept':
           if (message.id) {
+            const accepted = this.patches.get(message.id);
             await this.patches.accept(message.id);
+            if (accepted) this.markProposalBatchApplied([accepted.path]);
             this.patches.clearCompleted();
+            this.persistMessages();
             await this.postState();
           }
           break;
@@ -193,8 +199,13 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           }
           break;
         case 'acceptAll':
+          const acceptedPaths = this.patches.list()
+            .filter((proposal) => proposal.status === 'pending')
+            .map((proposal) => proposal.path);
           await this.patches.acceptAllPending();
+          this.markProposalBatchApplied(acceptedPaths);
           this.patches.clearCompleted();
+          this.persistMessages();
           await this.postState();
           break;
         case 'rejectAll':
@@ -213,6 +224,15 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         case 'rejectPlan':
           this.plans.reject();
           await this.postState();
+          break;
+        case 'requestPlanChanges':
+          if (message.text?.trim()) {
+            // Rejecting releases the suspended run. After it settles, send the
+            // feedback as a visible user turn so the revised plan has context.
+            this.pendingPlanRevision = message.text.trim();
+            this.plans.reject();
+            await this.postState();
+          }
           break;
         case 'cancelPlan':
           // Cancelling is stronger than rejecting: resolve the approval wait
@@ -246,6 +266,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           break;
         case 'setApiKey':
           await vscode.commands.executeCommand('vectra.setApiKey');
+          break;
+        case 'connectChatGPT':
+          await vscode.commands.executeCommand('vectra.connectChatGPT');
           break;
         case 'selectLocalModel':
           await vscode.commands.executeCommand('vectra.selectLocalModel');
@@ -291,6 +314,23 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       void vscode.window.showErrorMessage(`Vectra: ${text}`);
       await this.post({ type: 'error', message: text });
     }
+  }
+
+  /**
+   * Replace the stale "not written" review text after the write succeeds.
+   * This updates chat state only; accepting the proposal already wrote files.
+   */
+  private markProposalBatchApplied(paths: string[]): void {
+    if (!paths.length) return;
+    const message = [...this.messages].reverse().find((item) =>
+      item.role === 'assistant' &&
+      item.content.includes('Nothing in this batch has been written to disk yet.') &&
+      paths.some((filePath) => item.content.includes(filePath))
+    );
+    if (!message) return;
+    message.content = message.content
+      .replace('Nothing in this batch has been written to disk yet.', 'Accepted and written to disk successfully.')
+      .replace(/\n\nUse Accept or Accept all below to apply (?:it|them)\./, '');
   }
 
   private async runPrompt(mode: AgentMode, text: string, editMessageId?: string): Promise<void> {
@@ -370,6 +410,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.abortController = undefined;
       this.persistMessages();
       await this.postState();
+      const revision = this.pendingPlanRevision;
+      this.pendingPlanRevision = '';
+      if (revision) {
+        queueMicrotask(() => void this.runPrompt('agent', `Revise the proposed plan with this feedback: ${revision}`));
+      }
     }
   }
 
@@ -415,7 +460,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     const config = getConfig();
     const activePlan = this.plans.get();
     const isLocal = config.provider === 'llamaCpp' || config.provider === 'ollama';
-    const hasKey = isLocal || config.provider === 'openaiCompatible' || await this.credentials.has(config.provider);
+    const chatgptConnected = await this.chatgpt.isSignedIn();
+    const hasKey = isLocal || config.provider === 'openaiCompatible' || (config.provider === 'chatgpt' ? chatgptConnected : await this.credentials.has(config.provider));
+    const chatgptIdentity = await this.chatgpt.identity();
     const localModelName = config.provider === 'llamaCpp'
       ? (config.localModelPath ? path.basename(config.localModelPath) : '')
       : config.provider === 'ollama'
@@ -439,6 +486,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       localModelRunning: config.provider === 'llamaCpp' && this.localLlama.isReady,
       visionEnabled: config.provider === 'llamaCpp' && this.localLlama.visionEnabled,
       hasKey,
+      chatgptConnected,
+      chatgptAccount: chatgptIdentity?.email || '',
       isLocal,
       workspaceTrusted: vscode.workspace.isTrusted,
       deviceMode: config.deviceMode,
@@ -497,7 +546,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 <main id="app">
 <header class="topbar"><div class="brand-wrap"><img class="brand-icon" src="${icon}" alt=""/><span class="brand">Vectra</span></div><button id="settingsButton" class="settings-button" title="Vectra settings" aria-label="Vectra settings">⚙</button></header>
 <details id="historyPanel" class="history-panel"><summary>Local history</summary><div id="chatHistory" class="chat-history"></div></details>
-<section class="connection-bar"><button id="apiKeyButton" class="connection-button">API Key</button><button id="localModelButton" class="connection-button">Local Model</button><button id="testButton" class="connection-button">Test</button><button id="downloadModelButton" class="connection-button">Download Model</button></section>
+<section class="connection-bar"><button id="chatgptButton" class="connection-button" title="Use your ChatGPT plan">ChatGPT</button><button id="apiKeyButton" class="connection-button">API Key</button><button id="localModelButton" class="connection-button">Local Model</button><button id="testButton" class="connection-button">Test</button><button id="downloadModelButton" class="connection-button">Download</button></section>
 <nav class="modes"><button class="mode active" data-mode="agent">Agent</button><button class="mode" data-mode="ask">Ask</button><button class="mode" data-mode="selection">Check Selection</button></nav>
 <section id="messages" class="messages" aria-live="polite"></section>
 <section class="composer-wrap"><div id="attachments" class="attachment-list"></div><textarea id="prompt" rows="3" placeholder="Ask Vectra…"></textarea><div class="composer-actions"><div class="left-actions"><button id="attachButton" class="secondary">＋ File</button><button id="clearButton" class="secondary">New Chat</button></div><button id="sendButton" class="primary">Send</button><button id="stopButton" class="danger hidden">Stop</button></div></section>

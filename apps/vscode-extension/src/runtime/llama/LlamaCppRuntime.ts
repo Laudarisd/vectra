@@ -77,7 +77,7 @@ export class LlamaCppRuntime implements vscode.Disposable {
    * a webview button, so without it the picker silently vanishes the moment the
    * user clicks back into the sidebar and the whole flow looks dead.
    */
-  async chooseLocalModel(options: { scanEverywhere?: boolean } = {}): Promise<string | undefined> {
+  async chooseLocalModel(options: { scanEverywhere?: boolean; savedFolderOverride?: string } = {}): Promise<string | undefined> {
     // A second click means "I cannot see it", so re-reveal the picker that is
     // already scanning rather than discarding its partial results.
     if (this.activePick) {
@@ -85,7 +85,10 @@ export class LlamaCppRuntime implements vscode.Disposable {
       return this.activePick.promise;
     }
 
-    const savedFolder = getConfig().localModelDirectory;
+    // Folder selection reopens this picker before VS Code finishes flushing
+    // the setting to disk. Carry the chosen value into that replacement so it
+    // appears immediately and never races a slow configuration update.
+    const savedFolder = options.savedFolderOverride ?? getConfig().localModelDirectory;
     const scoped = Boolean(savedFolder) && !options.scanEverywhere;
     const pick = vscode.window.createQuickPick<DetectedModelItem>();
     pick.title = 'Vectra: Local Model';
@@ -239,8 +242,10 @@ export class LlamaCppRuntime implements vscode.Disposable {
     if (item.action === 'chooseFolder') {
       const directory = await this.pickModelFolder(savedFolder);
       if (!directory) return undefined;
-      await updateLocalModelDirectory(directory);
-      return this.chooseLocalModel();
+      const saved = updateLocalModelDirectory(directory);
+      const reopened = this.chooseLocalModel({ savedFolderOverride: directory });
+      await saved;
+      return reopened;
     }
     if (!item.model) return undefined;
     if (item.model.kind === 'ollama') {

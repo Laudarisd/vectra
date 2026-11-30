@@ -8,9 +8,11 @@ import { OllamaProvider } from './OllamaProvider';
 import { OpenAICompatibleProvider } from './OpenAICompatibleProvider';
 import { OpenAIProvider } from './OpenAIProvider';
 import { LlamaCppProvider } from './LlamaCppProvider';
+import { ChatGPTAuthManager } from '../auth/chatgpt';
+import { ChatGPTProvider } from './ChatGPTProvider';
 
 export class ProviderManager {
-  constructor(private readonly credentials: LocalCredentialStore) {}
+  constructor(private readonly credentials: LocalCredentialStore, private readonly chatgpt: ChatGPTAuthManager) {}
 
   async getProvider(): Promise<TextProvider> {
     const config = getConfig();
@@ -21,6 +23,8 @@ export class ProviderManager {
         return new OllamaProvider(config.ollamaBaseUrl, config.deviceMode, config.ollamaContextSize, config.localRequestTimeoutSeconds * 1000);
       case 'openai':
         return new OpenAIProvider(await this.requireKey('openai'), config.openaiBaseUrl);
+      case 'chatgpt':
+        return new ChatGPTProvider(this.chatgpt);
       case 'anthropic':
         return new AnthropicProvider(await this.requireKey('anthropic'), config.anthropicBaseUrl);
       case 'gemini':
@@ -38,6 +42,7 @@ export class ProviderManager {
   async testConnection(signal?: AbortSignal): Promise<string> { return (await this.getProvider()).testConnection(signal); }
   async hasRequiredApiKey(provider: ProviderId): Promise<boolean> {
     if (provider === 'llamaCpp' || provider === 'ollama' || provider === 'openaiCompatible') return true;
+    if (provider === 'chatgpt') return this.chatgpt.isSignedIn();
     return this.credentials.has(provider);
   }
   private async requireKey(provider: ProviderId): Promise<string> {

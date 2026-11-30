@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4
+
+- Added **Continue with ChatGPT** as a separate provider before API Key, using browser OAuth/OIDC with PKCE, a loopback-only callback, verified identity tokens, VS Code SecretStorage, rotating refresh tokens, and account-specific model discovery.
+- Routed ChatGPT plan inference through the supported streaming Responses API with response storage disabled while preserving the existing Vectra agent, skills, workspace context, reviewed edits, terminal confirmations, attachments, and selection review.
+- Added connected-account status, model selection, and sign-out controls without changing local models or API-key providers. Claude remains on its documented Anthropic API-key path.
+
 ## 1.2.3
 
 - Consolidated the extension agent runtime, tools, document utilities, and model utilities into one canonical source location per domain.

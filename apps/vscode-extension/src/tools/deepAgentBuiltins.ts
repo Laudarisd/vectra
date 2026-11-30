@@ -46,14 +46,32 @@ export function deepAgentActionName(name: string): string {
 
 export const DEEP_AGENT_ACTION_TOOL_NAMES = DEEP_AGENT_BUILTIN_TOOL_NAMES.map(deepAgentActionName);
 
-export function describeDeepAgentTool(name: string): string {
+export function describeDeepAgentTool(name: string, rawInput?: unknown): string {
+  const input = rawInput && typeof rawInput === 'object' ? rawInput as Record<string, unknown> : {};
+  const path = firstString(input.path, input.file_path, input.file, input.glob, input.pattern);
+  const query = firstString(input.query, input.search, input.text);
+  const lines = lineLabel(input.startLine ?? input.start_line, input.endLine ?? input.end_line);
+  const target = path ? ` · ${path}${lines}` : query ? ` · “${short(query)}”` : '';
   if (name === 'document_extraction') return 'Matching and validating structured document data...';
   const definition = DEEP_AGENT_BUILTIN_TOOL_DEFINITIONS.find((tool) => tool.name === name);
   if (!definition) return `Using ${name}...`;
   switch (definition.family) {
     case 'planning': return 'Updating the working plan...';
-    case 'scratch-filesystem': return name === 'execute' ? 'Running a sandbox command...' : `${definition.displayName}...`;
+    case 'scratch-filesystem': return name === 'execute' ? 'Running a sandbox command...' : `${definition.displayName}${target}...`;
     case 'delegation': return 'Delegating a focused subtask...';
     case 'async-delegation': return `Managing an asynchronous task: ${name}...`;
   }
+}
+
+function firstString(...values: unknown[]): string {
+  return values.find((value): value is string => typeof value === 'string' && Boolean(value.trim()))?.trim() ?? '';
+}
+
+function lineLabel(start: unknown, end: unknown): string {
+  if (typeof start !== 'number') return '';
+  return typeof end === 'number' && end !== start ? `:${start}-${end}` : `:${start}`;
+}
+
+function short(value: string): string {
+  return value.length > 70 ? `${value.slice(0, 67)}…` : value;
 }

@@ -2,8 +2,32 @@
 const test=require('node:test');const assert=require('node:assert/strict');const http=require('node:http');
 const{OpenAIProvider}=require('../build/providers/OpenAIProvider.js');const{AnthropicProvider}=require('../build/providers/AnthropicProvider.js');const{GeminiProvider}=require('../build/providers/GeminiProvider.js');const{OllamaProvider}=require('../build/providers/OllamaProvider.js');const{OpenAICompatibleProvider}=require('../build/providers/OpenAICompatibleProvider.js');
 const{LlamaCppProvider}=require('../build/providers/LlamaCppProvider.js');
+const{ChatGPTProvider,preferredChatGPTModel}=require('../build/providers/ChatGPTProvider.js');
 async function withServer(handler,run){const server=http.createServer(async(req,res)=>{let body='';for await(const chunk of req)body+=chunk;const payload=body?JSON.parse(body):undefined;const result=await handler(req,payload);res.statusCode=result.status||200;res.setHeader('content-type','application/json');res.end(JSON.stringify(result.body))});await new Promise(r=>server.listen(0,'127.0.0.1',r));const{port}=server.address();try{await run(`http://127.0.0.1:${port}`)}finally{await new Promise(r=>server.close(r))}}
 const request={systemPrompt:'system',userPrompt:'user',model:'model-x',attachments:[{id:'1',name:'a.txt',mime:'text/plain',size:3,kind:'text',text:'abc'}]};
+test('ChatGPT provider uses plan OAuth, required Responses privacy flags, streaming, and account models',async()=>{
+  const original=global.fetch;const calls=[];
+  global.fetch=async(url,init={})=>{calls.push({url:String(url),init});if(String(url).endsWith('/models'))return new Response(JSON.stringify({models:[{slug:'gpt-plan',display_name:'GPT Plan',visibility:'list'},{slug:'hidden',visibility:'hidden'}]}),{status:200,headers:{'content-type':'application/json'}});const body=JSON.parse(init.body);assert.equal(body.store,false);assert.equal(body.stream,true);assert.equal(body.model,'model-x');assert.equal(init.headers.Authorization,'Bearer plan-token');const payload=['data: '+JSON.stringify({type:'response.output_text.delta',delta:'chat'}),'data: '+JSON.stringify({type:'response.output_text.delta',delta:'gpt'}),'data: [DONE]'].join('\n\n');return new Response(payload,{status:200,headers:{'content-type':'text/event-stream'}})};
+  try{const deltas=[];const provider=new ChatGPTProvider({accessToken:async()=>'plan-token'});assert.equal(await provider.complete({...request,onDelta:(value)=>deltas.push(value)}),'chatgpt');assert.deepEqual(deltas,['chat','gpt']);assert.deepEqual(await provider.listModels(),[{id:'gpt-plan',label:'GPT Plan'}]);assert.equal(calls.length,2)}finally{global.fetch=original}
+});
+test('ChatGPT automatically prefers an efficient account model',()=>{
+  const models=[{id:'gpt-6-astra'},{id:'gpt-6.1-sol'},{id:'gpt-6-luna'}];
+  assert.equal(preferredChatGPTModel(models).id,'gpt-6-luna');
+  assert.equal(preferredChatGPTModel([{id:'account-default'}]).id,'account-default');
+  assert.equal(preferredChatGPTModel([]),undefined);
+});
+test('ChatGPT stream accepts CRLF, split chunks, and multiline SSE data',async()=>{
+  const original=global.fetch;
+  const encoder=new TextEncoder();
+  const pieces=['data: {"type":\r\n','data: "response.output_text.delta", "delta":"safe"}\r\n\r\n','data: {"type":"response.completed"}\r\n\r\n'];
+  global.fetch=async()=>new Response(new ReadableStream({start(controller){for(const piece of pieces)controller.enqueue(encoder.encode(piece));controller.close()}}),{status:200,headers:{'content-type':'text/event-stream'}});
+  try{const provider=new ChatGPTProvider({accessToken:async()=>'plan-token'});assert.equal(await provider.complete(request),'safe')}finally{global.fetch=original}
+});
+test('ChatGPT stream rejects partial output when completion never arrives',async()=>{
+  const original=global.fetch;
+  global.fetch=async()=>new Response('data: {"type":"response.output_text.delta","delta":"partial"}\n\n',{status:200,headers:{'content-type':'text/event-stream'}});
+  try{const provider=new ChatGPTProvider({accessToken:async()=>'plan-token'});await assert.rejects(()=>provider.complete(request),/ended before the response completed/)}finally{global.fetch=original}
+});
 test('OpenAI provider sends Responses multimodal content and parses models',async()=>{await withServer((req,body)=>{if(req.url==='/v1/responses'){assert.equal(req.headers.authorization,'Bearer secret');assert.equal(body.model,'model-x');assert.equal(body.input[0].content[0].type,'input_text');assert.equal(body.input[0].content[1].type,'input_text');return{body:{output:[{content:[{type:'output_text',text:'openai-ok'}]}]}}}if(req.url==='/v1/models')return{body:{data:[{id:'gpt-test',owned_by:'openai'}]}};return{status:404,body:{}}},async(base)=>{const p=new OpenAIProvider('secret',`${base}/v1`);assert.equal(await p.complete(request),'openai-ok');assert.equal((await p.listModels())[0].id,'gpt-test')})});
 test('Anthropic provider sends content blocks',async()=>{await withServer((req,body)=>{assert.equal(req.headers['x-api-key'],'secret');if(req.url==='/v1/messages'){assert.equal(body.messages[0].content[0].type,'text');return{body:{content:[{type:'text',text:'anthropic-ok'}]}}}if(req.url==='/v1/models')return{body:{data:[{id:'claude-test',display_name:'Claude Test'}]}};return{status:404,body:{}}},async(base)=>{const p=new AnthropicProvider('secret',`${base}/v1`);assert.equal(await p.complete(request),'anthropic-ok');assert.equal((await p.listModels())[0].id,'claude-test')})});
 test('Gemini provider uses generateContent and lists models',async()=>{await withServer((req,body)=>{assert.equal(req.headers['x-goog-api-key'],'secret');if(req.url==='/v1/models/model-x:generateContent'){assert.equal(body.contents[0].parts[0].text,'user');return{body:{candidates:[{content:{parts:[{text:'gemini-ok'}]}}]}}}if(req.url==='/v1/models')return{body:{models:[{name:'models/gemini-test',displayName:'Gemini Test'}]}};return{status:404,body:{}}},async(base)=>{const p=new GeminiProvider('secret',`${base}/v1`);assert.equal(await p.complete(request),'gemini-ok');assert.equal((await p.listModels())[0].id,'gemini-test')})});

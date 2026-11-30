@@ -16,6 +16,8 @@ import { ChatViewProvider } from './ui/ChatViewProvider';
 import { ModelInfo, ProviderId } from './types';
 import { getConfig, updateModel, updateOpenAICompatibleAllowInsecureTls, updateOpenAICompatibleBaseUrl, updateProvider } from './utils/config';
 import { LocalChatHistory } from './history/LocalChatHistory';
+import { ChatGPTAuthManager } from './auth/chatgpt';
+import { preferredChatGPTModel } from './providers/ChatGPTProvider';
 
 let localLlama: LlamaCppRuntime | undefined;
 let extensionOutput: vscode.OutputChannel | undefined;
@@ -40,9 +42,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
 function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
   const credentials = new LocalCredentialStore();
+  const chatgpt = new ChatGPTAuthManager(context);
   const history = new LocalChatHistory();
   localLlama = new LlamaCppRuntime();
-  const providers = new ProviderManager(credentials);
+  const providers = new ProviderManager(credentials, chatgpt);
   const tools = new WorkspaceTools();
   const commands = new CommandRunner();
   const attachments = new AttachmentService();
@@ -59,6 +62,7 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
     plans,
     diffs,
     credentials,
+    chatgpt,
     localLlama,
     attachments,
     context.workspaceState,
@@ -128,6 +132,9 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
     }),
     vscode.commands.registerCommand('vectra.setApiKey', async () => {
       await configureCloudProvider(credentials, providers, chat);
+    }),
+    vscode.commands.registerCommand('vectra.connectChatGPT', async () => {
+      await configureChatGPT(chatgpt, providers, chat);
     }),
     vscode.commands.registerCommand('vectra.selectProvider', async () => {
       const picked = await vscode.window.showQuickPick(providerItems(), {
@@ -301,6 +308,59 @@ async function configureCloudProvider(
   }
 }
 
+async function configureChatGPT(
+  auth: ChatGPTAuthManager,
+  providers: ProviderManager,
+  chat: ChatViewProvider
+): Promise<void> {
+  const identity = await auth.identity();
+  if (identity) {
+    const choice = await vscode.window.showQuickPick([
+      { label: '$(account) Continue with this account', description: identity.email, action: 'continue' as const },
+      { label: '$(list-selection) Select ChatGPT model', description: 'Change the model used by Vectra', action: 'model' as const },
+      { label: '$(sign-out) Sign out', description: 'Remove ChatGPT credentials from this computer', action: 'signout' as const }
+    ], { title: 'Vectra: ChatGPT', placeHolder: `Connected as ${identity.email}` });
+    if (!choice) return;
+    if (choice.action === 'signout') {
+      await auth.signOut();
+      if (getConfig().provider === 'chatgpt') {
+        await updateProvider('llamaCpp');
+        await updateModel('');
+      }
+      await chat.refresh();
+      void vscode.window.showInformationMessage('Vectra signed out of ChatGPT.');
+      return;
+    }
+    await updateProvider('chatgpt');
+    if (choice.action === 'model') await selectProviderModel(providers, chat);
+    else await selectDefaultChatGPTModel(providers, chat);
+    await chat.refresh();
+    return;
+  }
+
+  const connected = await vscode.window.withProgress(
+    { location: vscode.ProgressLocation.Notification, title: 'Vectra: waiting for ChatGPT sign-in…', cancellable: false },
+    () => auth.signIn()
+  );
+  await updateProvider('chatgpt');
+  await updateModel('');
+  await chat.refresh();
+  void vscode.window.showInformationMessage(`Vectra connected to ChatGPT as ${connected.email}.`);
+  await selectDefaultChatGPTModel(providers, chat);
+}
+
+/** Select a low-cost account model without interrupting login with a picker. */
+async function selectDefaultChatGPTModel(providers: ProviderManager, chat: ChatViewProvider): Promise<void> {
+  const models = await vscode.window.withProgress(
+    { location: vscode.ProgressLocation.Notification, title: 'Vectra: choosing an efficient ChatGPT model…' },
+    () => providers.listModels()
+  );
+  const model = preferredChatGPTModel(models);
+  if (!model) throw new Error('This ChatGPT account did not return any models available to Vectra.');
+  await updateModel(model.id);
+  await chat.refresh();
+}
+
 async function selectProviderModel(providers: ProviderManager, chat: ChatViewProvider): Promise<void> {
   const config = getConfig();
   if (config.provider === 'llamaCpp') {
@@ -311,6 +371,15 @@ async function selectProviderModel(providers: ProviderManager, chat: ChatViewPro
     { location: vscode.ProgressLocation.Notification, title: `Vectra: loading ${config.provider} models…` },
     () => providers.listModels()
   );
+  if (config.provider === 'chatgpt' && models.length === 0) {
+    throw new Error('This ChatGPT account did not return any models available to Vectra. Try reconnecting with an eligible ChatGPT account.');
+  }
+  // Manual selection is an advanced path. Login uses the economical automatic
+  // choice above, while this picker lets an informed user override it.
+  if (config.provider === 'chatgpt' && !config.model) {
+    await updateModel(preferredChatGPTModel(models)?.id ?? models[0].id);
+    await chat.refresh();
+  }
   const manual = '$(edit) Enter model ID manually…';
   const picked = await vscode.window.showQuickPick([
     ...models.map((model) => ({ label: model.label || model.id, description: model.label ? model.id : model.detail, detail: model.label ? model.detail : undefined })),
@@ -334,6 +403,7 @@ function providerItems(): Array<vscode.QuickPickItem & { id: ProviderId }> {
   return [
     { id: 'llamaCpp', label: 'Local llama.cpp', description: 'GGUF model selected from your computer' },
     { id: 'ollama', label: 'Ollama', description: 'Advanced: existing Ollama server' },
+    { id: 'chatgpt', label: 'ChatGPT', description: 'Use an eligible ChatGPT plan without an API key' },
     { id: 'openai', label: 'OpenAI' },
     { id: 'anthropic', label: 'Anthropic / Claude' },
     { id: 'gemini', label: 'Google Gemini' },

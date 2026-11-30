@@ -22,7 +22,7 @@ import { classifyTurn, formatRecentHistory, isStatusOnlyReply } from './Conversa
 import { AGENT_TOOL_DEFINITIONS } from './ExtensionToolCatalog';
 import { AgentEventStream } from './AgentSession';
 import { VectraDeepAgentRuntime } from './DeepAgentRuntime';
-import { buildVectraSubagentSpecs, createVectraDiscoveryTools, createVectraHostTools, describeDeepAgentTool } from '../tools';
+import { buildVectraSubagentSpecs, createVectraDiscoveryTools, createVectraHostTools, describeDeepAgentTool, describeVectraToolResult } from '../tools';
 import { Semaphore } from '../utils/concurrency';
 
 const MAX_DELEGATIONS_PER_RUN = 3;
@@ -87,9 +87,19 @@ export class AgentController {
     }
 
     const config = getConfig();
-    if (!config.model) throw new Error('No model selected. Choose API Key or Local Model first.');
+    if (!config.model) throw new Error('No model selected. Connect ChatGPT, configure an API key, or choose a Local Model first.');
 
-    const provider = await this.providers.getProvider();
+    // One wall-clock signal is inherited by the main harness, every retry,
+    // research continuation, tool call, and delegated run.
+    const timeoutSignal = AbortSignal.timeout(Math.max(30, config.maxAgentRunSeconds) * 1000);
+    const runSignal = request.signal ? AbortSignal.any([request.signal, timeoutSignal]) : timeoutSignal;
+    let runFinished = false;
+    timeoutSignal.addEventListener('abort', () => {
+      if (!runFinished) request.onProgress?.(`Stopped safely · ${config.maxAgentRunSeconds}s whole-run time budget reached; completed work was preserved…`);
+    }, { once: true });
+
+    try {
+      const provider = await this.providers.getProvider();
 
     // A greeting or a question about Vectra is answered as conversation, before
     // any workspace I/O. Routing small talk through the tool loop is what made
@@ -97,8 +107,13 @@ export class AgentController {
     // status lines.
     const hasAttachments = (request.attachments ?? []).length > 0;
     if (classifyTurn(request.userText, request.mode, hasAttachments) === 'chat') {
-      return { text: await this.converse(provider, request, config), proposals: [] };
+      return { text: await this.converse(provider, { ...request, signal: runSignal }, config), proposals: [] };
     }
+
+    const selectedSkill = selectBuiltInSkill(request.userText);
+    if (selectedSkill) request.onProgress?.(`Skill selected · ${selectedSkill.name} · read-only workflow…`);
+    const effectiveMode = selectedSkill?.readOnly ? 'ask' : request.mode;
+    const effectiveTask = selectedSkill ? `${selectedSkill.instructions}\n\nUSER REQUEST\n${request.userText}` : request.userText;
 
     const contextCharBudget = effectiveCharBudget(config);
 
@@ -106,7 +121,7 @@ export class AgentController {
     // for an unrelated new one — each agent-mode run starts needing its own.
     if (request.mode === 'agent') this.plans.reset();
 
-    const workspaceContext = await this.contextCollector.collect(request.mode);
+    const workspaceContext = await this.contextCollector.collect(effectiveMode);
     const mediaAttachments: Attachment[] = [...(request.attachments ?? [])];
     if (config.provider === 'llamaCpp' && config.llamaCppMmprojPath) {
       await addLocalVisionPdfPages(mediaAttachments);
@@ -127,8 +142,8 @@ export class AgentController {
 
     if (config.agentHarness === 'deepagents') {
       const message = await this.runDeepAgent({
-        task: request.userText,
-        mode: request.mode,
+        task: effectiveTask,
+        mode: effectiveMode,
         history: request.history,
         workspaceContext,
         observations: [],
@@ -137,11 +152,11 @@ export class AgentController {
         maxSteps: config.maxAgentSteps,
         subagent: false,
         workspaceMutations,
-        preload: request.mode !== 'selection',
+        preload: effectiveMode !== 'selection',
         provider,
         config,
         contextCharBudget,
-        signal: request.signal,
+        signal: runSignal,
         onProgress: request.onProgress,
         onThinking: request.onThinking,
         onTodosChanged: request.onTodosChanged,
@@ -153,8 +168,8 @@ export class AgentController {
     }
 
     const message = await this.runLoop({
-      task: request.userText,
-      mode: request.mode,
+      task: effectiveTask,
+      mode: effectiveMode,
       history: request.history,
       workspaceContext,
       observations: [],
@@ -163,35 +178,47 @@ export class AgentController {
       maxSteps: config.maxAgentSteps,
       subagent: false,
       workspaceMutations,
-      preload: request.mode !== 'selection',
+      preload: effectiveMode !== 'selection',
       provider,
       config,
       contextCharBudget,
-      signal: request.signal,
+      signal: runSignal,
       onProgress: request.onProgress,
       onTodosChanged: request.onTodosChanged,
       onPlanChanged: request.onPlanChanged,
       onProposalsChanged: request.onProposalsChanged
     });
 
-    return this.finish(message, [...proposalIds], workspaceMutations);
+      return this.finish(message, [...proposalIds], workspaceMutations);
+    } finally {
+      runFinished = true;
+    }
   }
 
   /** Run LangChain Deep Agents while keeping every real capability behind Vectra's tool registry. */
   private async runDeepAgent(opts: RunLoopOptions): Promise<string> {
     const events = new AgentEventStream();
     events.subscribe((event) => {
+      if (event.type === 'deepagent.started') opts.onProgress?.('Planning the task and selecting the first safe action…');
       if (event.type === 'deepagent.tool.started' && typeof event.tool === 'string' && !event.tool.startsWith('vectra_')) {
-        opts.onProgress?.(describeDeepAgentTool(event.tool));
+        opts.onProgress?.(describeDeepAgentTool(event.tool, event.input));
         // Deep Agents writes its checklist through the built-in write_todos
         // middleware. Mirror the tool input immediately instead of waiting for
         // the entire agent run to finish, so the extension shows live progress.
         if (event.tool === 'write_todos') this.syncDeepTodos(event.input, opts.onTodosChanged);
       }
+      if (event.type === 'deepagent.tool.finished' && typeof event.tool === 'string' && !event.tool.startsWith('vectra_')) {
+        opts.onProgress?.(`Completed · ${deepToolLabel(event.tool)}${event.output ? ` · ${summarizeLogValue(event.output)}` : ''}`);
+      }
+      if (event.type === 'deepagent.tool.failed' && typeof event.tool === 'string') {
+        opts.onProgress?.(`Failed · ${deepToolLabel(event.tool)} · ${summarizeLogValue(event.error)}`);
+      }
       if (event.type === 'deepagent.delta' && typeof event.delta === 'string') opts.onProgress?.('Generating response…');
       if (event.type === 'deepagent.thinking' && typeof event.delta === 'string') opts.onThinking?.(event.delta);
       if (event.type === 'deepagent.stalled_narration') opts.onProgress?.('That turn described an action without running it; asking again…');
       if (event.type === 'deepagent.closing_answer.requested') opts.onProgress?.('Writing the final answer…');
+      if (event.type === 'deepagent.step_budget.reached') opts.onProgress?.('Stopped safely · Deep Agent run budget reached; preserving completed work…');
+      if (event.type === 'deepagent.completed') opts.onProgress?.('Finished · verified the run state and prepared the response…');
       if (event.type === 'deepagent.subagent.started' && typeof event.role === 'string') {
         opts.onSubagentEvent?.({ event: 'started', role: event.role, description: typeof event.description === 'string' ? event.description : undefined });
       }
@@ -230,6 +257,9 @@ export class AgentController {
           if (action.type === 'web_fetch') researchFetchCalls++;
           opts.onProgress?.(this.toolRegistry.describe(action));
           const result = await this.toolRegistry.execute(action, context);
+          // Record the observable outcome as its own tree node. This makes the
+          // retained work log useful instead of showing only tool start labels.
+          opts.onProgress?.(describeVectraToolResult(action.type, action as unknown as Record<string, unknown>, result));
           if (result.effect === 'workspace' && !/\b(?:ERROR|Denied):/i.test(result.observation)) {
             successfulWorkspaceMutations++;
             opts.workspaceMutations.push(describeWorkspaceMutation(action));
@@ -401,10 +431,17 @@ export class AgentController {
    */
   private async rescueScratchFiles(state: unknown, opts: RunLoopOptions): Promise<void> {
     if (this.resolveProposals([...opts.proposalIds]).length > 0) return;
+    // Scratch is never a second route around approval. Recovery is allowed
+    // only after the same task's plan has passed the normal user gate.
+    if (this.plans.get()?.status !== 'approved') {
+      opts.onProgress?.('Skipped scratch recovery · no approved plan authorizes workspace proposals…');
+      return;
+    }
     const files = (state as { files?: Record<string, unknown> } | undefined)?.files;
     if (!files || typeof files !== 'object' || Array.isArray(files)) return;
     let rescued = 0;
     for (const [scratchPath, entry] of Object.entries(files).slice(0, 20)) {
+      if (!isScratchRecoveryAllowed('approved', scratchPath)) continue;
       const content = scratchFileContent(entry);
       if (!content?.trim()) continue;
       try {
@@ -611,6 +648,9 @@ export class AgentController {
           signal: opts.signal,
           subagent: opts.subagent
         });
+        // Keep the compatibility runtime's retained work log as informative
+        // as the Deep Agent path: every start receives an observable outcome.
+        opts.onProgress?.(describeVectraToolResult(action.type, action as unknown as Record<string, unknown>, result));
         observations.push(result.observation);
         for (const id of result.proposalIds) opts.proposalIds.add(id);
         if (result.proposalIds.length) opts.onProposalsChanged?.();
@@ -906,6 +946,26 @@ function requestsWorkspaceMutation(task: string): boolean {
   return WORKSPACE_MUTATION_REQUEST_PATTERN.test(task);
 }
 
+interface BuiltInSkillSelection {
+  name: string;
+  readOnly: boolean;
+  instructions: string;
+}
+
+/** Explicit built-in workflow pilot: skills guide work but never grant tools. */
+export function selectBuiltInSkill(task: string): BuiltInSkillSelection | undefined {
+  if (!/\breview\s+(?:the\s+)?current\s+diff\b/i.test(task)) return undefined;
+  return {
+    name: 'Review current diff',
+    readOnly: true,
+    instructions:
+      'SELECTED SKILL: Review current diff. This workflow is strictly read-only and does not change approval or tool permissions. ' +
+      'Read Git status and the current diff, inspect the affected source where needed, and report findings ordered by severity. ' +
+      'For every finding include the file and line context, concrete impact, and a specific recommendation. ' +
+      'Then list verification gaps and finish with a concise summary. If no issue is found, say so and name what was inspected.'
+  };
+}
+
 /** Content of one Deep scratch file entry across deepagents versions (plain string, {content}, or line array). */
 function scratchFileContent(entry: unknown): string | undefined {
   if (typeof entry === 'string') return entry;
@@ -923,6 +983,23 @@ function scratchFileContent(entry: unknown): string | undefined {
 /** Models address scratch with container-style absolute paths ("/workspace/…"); map them onto the real workspace. */
 function scratchWorkspacePath(scratchPath: string): string {
   return normalizeAgentPath(scratchPath).replace(/^\/+/, '').replace(/^workspace\//i, '');
+}
+
+/** Recover project-shaped deliverables, never internal notes, plans, or todo state. */
+export function isScratchRecoveryAllowed(planStatus: string | undefined, scratchPath: string): boolean {
+  if (planStatus !== 'approved') return false;
+  const path = scratchWorkspacePath(scratchPath);
+  if (!path || path.startsWith('.') || /(^|\/)(?:notes?|scratch|plans?|todos?)(?:\/|\.|$)/i.test(path)) return false;
+  return /(^|\/)[^/]+\.[a-z0-9][a-z0-9._-]*$/i.test(path);
+}
+
+function deepToolLabel(name: string): string {
+  return name.replace(/^vectra_/, '').replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function summarizeLogValue(value: unknown): string {
+  const plain = typeof value === 'string' ? value : safeJson(value);
+  return truncateMiddle(plain.replace(/\s+/g, ' ').trim(), 150);
 }
 
 /** Framing prepended to a delegated task: the sub-agent has no memory of the parent conversation and a hard-restricted tool set. */

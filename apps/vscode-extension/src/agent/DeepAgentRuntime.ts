@@ -94,11 +94,8 @@ export interface VectraDeepAgentRunResult {
 }
 
 /**
- * Deep runs are unbounded by default: LangGraph counts every node transition,
- * so any derived budget (the old maxSteps-based formula included) ended real
- * work mid-run. A run is still protected from a genuinely stuck model by the
- * repeated-tool-loop guard and user cancellation; an explicit recursionLimit
- * remains available as an opt-in cap.
+ * Callers may explicitly choose unlimited operation with 0. Product settings
+ * supply a finite default so unattended runs terminate predictably.
  */
 const UNBOUNDED_GRAPH_RECURSION_LIMIT = Number.MAX_SAFE_INTEGER;
 

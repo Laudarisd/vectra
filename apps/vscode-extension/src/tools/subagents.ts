@@ -99,9 +99,19 @@ export function buildVectraSubagentSpecs<TContext>(
   const eligible = definitions.filter((item) => item.risk !== 'coordination' && item.name !== 'delegate_task');
   return VECTRA_SUBAGENT_ROLES.map((role) => {
     const roleDefinitions = eligible.filter((item) => role.allowedRisk.includes(item.risk));
+    const allowedToolNames = new Set(roleDefinitions.map((item) => item.name));
+    // Recheck role authority at the final dispatch closure. Tool discovery is
+    // only presentation; this check remains even if a model forges arguments
+    // or a future adapter accidentally exposes a broader catalog.
+    const executeForRole: VectraHostToolExecutor<TContext> = (toolName, input, context) => {
+      if (!allowedToolNames.has(toolName)) {
+        throw new Error(`Role ${role.name} is not allowed to execute ${toolName}.`);
+      }
+      return execute(toolName, input, context);
+    };
     const tools = completeWithTools
-      ? createVectraHostTools(roleDefinitions, execute)
-      : createVectraDiscoveryTools(roleDefinitions, execute);
+      ? createVectraHostTools(roleDefinitions, executeForRole)
+      : createVectraDiscoveryTools(roleDefinitions, executeForRole);
     return { name: role.name, description: role.description, systemPrompt: role.systemPrompt, tools };
   });
 }

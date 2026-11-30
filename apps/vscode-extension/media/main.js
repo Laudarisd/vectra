@@ -19,9 +19,12 @@
   // Live model reasoning (<think> text) for the current request, plus when it started.
   let thinkingText = '';
   let thinkingStartedAt = 0;
+  // Attach finished work logs to their response without rerunning any task.
+  const executionHistory = new Map();
   let resolvedPlans = [];
   const collapsedPlanIds = new Set();
   const dismissedPlanIds = new Set();
+  const reviewedPlanSteps = new Map();
   // Signature of the checklist the user closed. The panel stays hidden until
   // the agent actually changes the list, so dismissing it once does not hide
   // real progress on the next step.
@@ -29,7 +32,7 @@
   let state = {
     messages: [], history: [], proposals: [], todos: [], plan: null, attachments: [], busy: false,
     provider: 'llamaCpp', model: '', localModelName: '', localModelRunning: false,
-    visionEnabled: false, hasKey: true, isLocal: true, workspaceTrusted: true,
+    visionEnabled: false, hasKey: true, chatgptConnected: false, chatgptAccount: '', isLocal: true, workspaceTrusted: true,
     deviceMode: 'auto', gpuInfo: '', theme: 'auto'
   };
 
@@ -37,7 +40,7 @@
   const els = {
     messages: $('messages'), history: $('chatHistory'), historyPanel: $('historyPanel'), attachments: $('attachments'),
     prompt: $('prompt'), send: $('sendButton'), stop: $('stopButton'), attach: $('attachButton'),
-    clear: $('clearButton'), api: $('apiKeyButton'), local: $('localModelButton'), test: $('testButton'),
+    clear: $('clearButton'), chatgpt: $('chatgptButton'), api: $('apiKeyButton'), local: $('localModelButton'), test: $('testButton'),
     download: $('downloadModelButton'),
     settings: $('settingsButton'), dialog: $('settingsDialog'), runtime: $('runtimeInfo'),
     capability: $('capabilityInfo'), advanced: $('advancedSettingsButton'), support: $('supportButton'),
@@ -61,6 +64,7 @@
     if (els.historyPanel.open) vscode.postMessage({ type: 'refreshHistory' });
   });
   els.api.addEventListener('click', () => vscode.postMessage({ type: 'setApiKey' }));
+  els.chatgpt.addEventListener('click', () => vscode.postMessage({ type: 'connectChatGPT' }));
   els.local.addEventListener('click', () => vscode.postMessage({ type: 'selectLocalModel' }));
   els.test.addEventListener('click', () => vscode.postMessage({ type: 'testConnection' }));
   els.download.addEventListener('click', () => vscode.postMessage({ type: 'downloadModel' }));
@@ -90,6 +94,16 @@
       const wasBusy = state.busy;
       state = { ...state, ...message };
       document.body.dataset.theme = state.theme === 'grayWhite' ? 'grayWhite' : '';
+      if (wasBusy && !state.busy && activitySteps.length) {
+        const answer = [...state.messages].reverse().find((item) => item.role === 'assistant');
+        if (answer) {
+          const finishedAt = Date.now();
+          executionHistory.set(answer.id, activitySteps.map((step, index) => ({
+            ...step,
+            until: step.until ?? (index === activitySteps.length - 1 ? finishedAt : undefined)
+          })));
+        }
+      }
       // A fresh run starts a fresh step log; a finished run clears it so the
       // next busy period starts empty instead of showing stale steps.
       if (!state.busy || (state.busy && !wasBusy)) {
@@ -145,8 +159,7 @@
     }
   });
 
-  // Collapsible live "Thinking..." block: streams the model's <think> reasoning
-  // with the same ticking timer the activity steps use.
+  // Show that reasoning is active without exposing private chain-of-thought.
   let thinkingCollapsed = false;
   function buildThinkingBlock() {
     const details = document.createElement('details');
@@ -155,7 +168,7 @@
     details.addEventListener('toggle', () => { thinkingCollapsed = !details.open; });
     const summary = document.createElement('summary');
     const label = document.createElement('span');
-    label.textContent = 'Thinking';
+    label.textContent = 'Reasoning';
     const time = document.createElement('span');
     time.className = 'activity-time live';
     time.dataset.start = String(thinkingStartedAt);
@@ -163,7 +176,7 @@
     summary.append(label, time);
     const body = document.createElement('div');
     body.className = 'thinking-text';
-    body.textContent = thinkingText;
+    body.textContent = 'Analyzing the available context and deciding the next safe action…';
     details.append(summary, body);
     // Keep the newest reasoning in view as it streams.
     requestAnimationFrame(() => { body.scrollTop = body.scrollHeight; });
@@ -264,11 +277,15 @@
 
   function renderConnections() {
     const provider = providerLabel(state.provider);
-    els.api.textContent = state.isLocal ? 'API Key' : `API · ${shortName(state.model || provider, 18)}`;
+    const isChatGPT = state.provider === 'chatgpt';
+    els.chatgpt.textContent = state.chatgptConnected ? `GPT · ${shortName(state.model || state.chatgptAccount || 'Connected', 13)}` : 'ChatGPT';
+    els.chatgpt.title = state.chatgptConnected ? `ChatGPT connected as ${state.chatgptAccount || 'current account'}` : 'Continue with ChatGPT';
+    els.api.textContent = state.isLocal || isChatGPT ? 'API Key' : `API · ${shortName(state.model || provider, 14)}`;
     els.local.textContent = state.localModelName ? `Local · ${shortName(state.localModelName, 17)}` : 'Local Model';
     els.local.classList.toggle('active-connection', state.isLocal);
-    els.api.classList.toggle('active-connection', !state.isLocal);
-    els.api.classList.toggle('warning', !state.isLocal && !state.hasKey);
+    els.chatgpt.classList.toggle('active-connection', isChatGPT);
+    els.api.classList.toggle('active-connection', !state.isLocal && !isChatGPT);
+    els.api.classList.toggle('warning', !state.isLocal && !isChatGPT && !state.hasKey);
     els.test.disabled = state.busy;
     els.download.disabled = state.busy;
   }
@@ -289,7 +306,8 @@
       header.className = 'message-header';
       const meta = document.createElement('div');
       meta.className = 'message-meta';
-      meta.textContent = message.role === 'assistant' ? 'Vectra' : 'You';
+      if (message.role === 'assistant') meta.append(...agentIdentity(false));
+      else meta.textContent = 'You';
       header.appendChild(meta);
       if (message.role === 'user') {
         const edit = button('Edit & resend', 'message-action', () => beginEdit(message));
@@ -306,6 +324,15 @@
         content.textContent = message.content;
       }
       card.append(header, content);
+      const completedSteps = executionHistory.get(message.id);
+      if (message.role === 'assistant' && completedSteps?.length) {
+        const trail = document.createElement('details');
+        trail.className = 'execution-trail';
+        const summary = document.createElement('summary');
+        summary.textContent = `Work log · ${completedSteps.length} step${completedSteps.length === 1 ? '' : 's'}`;
+        trail.append(summary, buildActivityLog(completedSteps, true));
+        card.appendChild(trail);
+      }
       if (message.attachments?.length) {
         const row = document.createElement('div');
         row.className = 'message-attachments';
@@ -325,7 +352,7 @@
       card.className = 'message assistant activity-message';
       const meta = document.createElement('div');
       meta.className = 'message-meta';
-      meta.textContent = 'Vectra';
+      meta.append(...agentIdentity(true));
       card.appendChild(meta);
       // Live model reasoning renders above the answer/steps, Claude-style.
       if (thinkingText) card.appendChild(buildThinkingBlock());
@@ -430,12 +457,22 @@
     reason.textContent = plan.reason || '';
     const steps = document.createElement('div');
     steps.className = 'plan-steps';
+    const reviewed = reviewedPlanSteps.get(plan.id) || new Set();
     for (const step of plan.steps || []) {
-      const row = document.createElement('div');
+      const row = document.createElement('label');
       row.className = 'plan-step';
-      const check = document.createElement('span');
+      const check = document.createElement('input');
+      check.type = 'checkbox';
       check.className = `plan-step-check ${plan.status}`;
-      check.textContent = plan.status === 'approved' ? '✓' : plan.status === 'rejected' ? '×' : '';
+      check.checked = plan.status === 'approved' || (plan.status === 'pending' && reviewed.has(step.id));
+      check.disabled = plan.status !== 'pending';
+      check.title = plan.status === 'pending' ? 'Mark this plan step as reviewed' : `Plan ${plan.status}`;
+      check.addEventListener('change', () => {
+        if (check.checked) reviewed.add(step.id);
+        else reviewed.delete(step.id);
+        reviewedPlanSteps.set(plan.id, reviewed);
+        updatePlanReviewProgress(plan.id, reviewed.size, (plan.steps || []).length);
+      });
       const label = document.createElement('span');
       label.textContent = step.text;
       row.append(check, label);
@@ -444,16 +481,58 @@
     if (plan.reason) body.append(reason);
     body.append(steps);
     if (plan.status === 'pending') {
+      const progress = document.createElement('div');
+      progress.className = 'plan-review-progress';
+      progress.dataset.planReview = plan.id;
+      progress.textContent = `${reviewed.size} of ${(plan.steps || []).length} steps reviewed · optional`;
+      body.append(progress);
+
+      const revision = document.createElement('div');
+      revision.className = 'plan-revision hidden';
+      const revisionInput = document.createElement('textarea');
+      revisionInput.rows = 2;
+      revisionInput.className = 'plan-revision-input';
+      revisionInput.placeholder = 'Tell Vectra what to add, remove, or change…';
+      const revisionActions = document.createElement('div');
+      revisionActions.className = 'proposal-actions';
+      revisionActions.append(
+        button('Send changes', 'primary', () => requestPlanChanges(plan, revisionInput)),
+        button('Back', 'secondary', () => revision.classList.add('hidden'))
+      );
+      revision.append(revisionInput, revisionActions);
+      body.append(revision);
+
       const actions = document.createElement('div');
-      actions.className = 'proposal-actions';
+      actions.className = 'proposal-actions plan-decision-actions';
       actions.append(
         button('Approve', 'primary', () => decidePlan(plan, 'approved')),
+        button('Request changes', 'secondary', () => {
+          revision.classList.remove('hidden');
+          revisionInput.focus();
+        }),
         button('Reject', 'danger-outline', () => decidePlan(plan, 'rejected'))
       );
       body.append(actions);
     }
     card.append(body);
     container.appendChild(card);
+  }
+
+  function updatePlanReviewProgress(planId, count, total) {
+    const progress = document.querySelector(`[data-plan-review="${planId}"]`);
+    if (progress) progress.textContent = `${count} of ${total} steps reviewed · optional`;
+  }
+
+  function requestPlanChanges(plan, input) {
+    const feedback = input.value.trim();
+    if (!feedback) {
+      input.focus();
+      return;
+    }
+    archiveResolvedPlan({ ...plan, status: 'rejected' });
+    state.plan = null;
+    renderMessages();
+    vscode.postMessage({ type: 'requestPlanChanges', text: feedback });
   }
 
   function decidePlan(plan, decision) {
@@ -533,21 +612,20 @@
   }
 
   /**
-   * Renders the current run's step history: earlier steps get a checkmark
-   * and dim, the newest step gets the spinner. Older steps beyond
-   * MAX_VISIBLE_STEPS collapse into a single "N more steps" line so a long
-   * multi-file agent run doesn't flood the sidebar.
+   * Renders the current run as a connected tree. A live run stays compact,
+   * while the finished, collapsed Work log keeps every step for inspection.
    */
-  function buildActivityLog() {
-    const MAX_VISIBLE_STEPS = 6;
+  function buildActivityLog(sourceSteps = activitySteps, complete = false) {
+    const MAX_LIVE_STEPS = 10;
     const log = document.createElement('div');
     log.className = 'activity-log';
-    const steps = activitySteps.length ? activitySteps : [{ text: "Wakin' up…" }];
-    const overflow = Math.max(0, steps.length - MAX_VISIBLE_STEPS);
+    const steps = sourceSteps.length ? sourceSteps : [{ text: "Wakin' up…" }];
+    const visibleLimit = complete ? steps.length : MAX_LIVE_STEPS;
+    const overflow = Math.max(0, steps.length - visibleLimit);
     if (overflow > 0) {
       log.appendChild(activityStepRow({ text: `${overflow} more step${overflow === 1 ? '' : 's'} done` }, 'done', '…'));
     }
-    const visible = steps.slice(-MAX_VISIBLE_STEPS);
+    const visible = steps.slice(-visibleLimit);
     // Consecutive steps sharing the same subagent role collapse into one
     // group instead of flat lines, so a delegated task reads as one entry
     // the user can expand rather than interleaving with the main flow.
@@ -559,10 +637,10 @@
       const group = visible.slice(index, end);
       const isLastGroup = end === visible.length;
       if (role) {
-        log.appendChild(buildActivityGroup(role, group, isLastGroup));
+        log.appendChild(buildActivityGroup(role, group, isLastGroup, complete));
       } else {
         group.forEach((step, i) => {
-          const isLast = isLastGroup && i === group.length - 1;
+          const isLast = !complete && isLastGroup && i === group.length - 1;
           log.appendChild(activityStepRow(step, isLast ? 'active' : 'done', isLast ? null : '✓'));
         });
       }
@@ -571,7 +649,7 @@
     return log;
   }
 
-  function buildActivityGroup(role, steps, isLastGroup) {
+  function buildActivityGroup(role, steps, isLastGroup, complete = false) {
     const details = document.createElement('details');
     details.className = 'activity-group';
     details.open = isLastGroup;
@@ -579,10 +657,20 @@
     summary.textContent = roleLabel(role);
     details.appendChild(summary);
     steps.forEach((step, i) => {
-      const isLast = isLastGroup && i === steps.length - 1;
+      const isLast = !complete && isLastGroup && i === steps.length - 1;
       details.appendChild(activityStepRow(step, isLast ? 'active' : 'done', isLast ? null : '✓'));
     });
     return details;
+  }
+
+  /** Use Vectra's real logo as the response identity; animate only live work. */
+  function agentIdentity(active) {
+    const icon = document.querySelector('.brand-icon').cloneNode(true);
+    icon.removeAttribute('alt');
+    icon.className = `response-brain${active ? ' active' : ''}`;
+    const label = document.createElement('span');
+    label.textContent = active ? 'Vectra is working' : 'Vectra';
+    return [icon, label];
   }
 
   function activityStepRow(step, status, checkGlyph) {
@@ -715,7 +803,9 @@
     if (!els.runtime) return;
     const status = state.provider === 'llamaCpp'
       ? (state.localModelRunning ? 'Ready' : 'Stopped')
-      : (state.hasKey ? 'Configured' : 'API key required');
+      : state.provider === 'chatgpt'
+        ? (state.chatgptConnected ? `Connected · ${state.chatgptAccount}` : 'Sign-in required')
+        : (state.hasKey ? 'Configured' : 'API key required');
     els.runtime.replaceChildren(
       row('Status', status),
       row('Provider', providerLabel(state.provider)),
@@ -927,7 +1017,7 @@
 
   function providerLabel(provider) {
     return ({
-      llamaCpp: 'Local llama.cpp', ollama: 'Ollama', openai: 'OpenAI',
+      llamaCpp: 'Local llama.cpp', ollama: 'Ollama', chatgpt: 'ChatGPT', openai: 'OpenAI',
       anthropic: 'Anthropic', gemini: 'Gemini', openaiCompatible: 'OpenAI-compatible'
     })[provider] || provider;
   }
@@ -949,7 +1039,7 @@
   function cleanActivity(value) {
     const text = String(value || '').trim();
     if (!text || /agent step/i.test(text)) return "Snoopy-snoopin' at errythin'…";
-    return text.length > 90 ? `${text.slice(0, 87)}…` : text;
+    return text.length > 180 ? `${text.slice(0, 177)}…` : text;
   }
 
   renderModes();

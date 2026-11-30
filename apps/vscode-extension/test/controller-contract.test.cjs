@@ -5,7 +5,7 @@ const fs = require('node:fs');
 
 test('controller preloads workspace evidence for Ask/Agent', () => {
   const src = fs.readFileSync('src/agent/AgentController.ts','utf8');
-  assert.match(src, /request\.mode !== 'selection'/);
+  assert.match(src, /preload: effectiveMode !== 'selection'/);
   assert.match(src, /type: 'workspace_summary'/);
   assert.match(src, /this\.toolRegistry\.execute/);
 });

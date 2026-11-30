@@ -26,6 +26,13 @@ function executor() {
   return new ExtensionToolExecutor(workspace, patches, {}, {}, {}, plans, {}, pathOperations);
 }
 
+function guardedExecutor(planStatus) {
+  const workspace = { readWholeFile: async () => ({ exists: false, content: '' }), execute: async () => 'read' };
+  const patches = { getPendingForPath: () => undefined, proposeFile: async () => { throw new Error('must stay blocked'); }, list: () => [] };
+  const commands = { runCommand: async () => { throw new Error('must stay blocked'); } };
+  return new ExtensionToolExecutor(workspace, patches, commands, {}, {}, { get: () => ({ status: planStatus }) }, {}, {});
+}
+
 test('a file proposal is not classified as a real workspace mutation', async () => {
   const result = await executor().execute(
     { type: 'create_file', path: 'src/new.ts', content: 'export {};' },
@@ -44,4 +51,22 @@ test('a confirmed directory operation is classified as a real workspace mutation
   assert.equal(result.effect, 'workspace');
   assert.deepEqual(result.proposalIds, []);
   assert.match(result.observation, /Created directory src\/generated/);
+});
+
+test('pending and rejected plans deny proposals and commands at the executor boundary', async () => {
+  for (const status of ['pending', 'rejected']) {
+    const target = guardedExecutor(status);
+    const proposal = await target.execute(
+      { type: 'create_file', path: 'src/blocked.ts', content: 'nope' },
+      { mode: 'agent', mediaAttachments: [] }
+    );
+    const command = await target.execute(
+      { type: 'run_command', command: 'npm test' },
+      { mode: 'agent', mediaAttachments: [] }
+    );
+    assert.match(proposal.observation, /Denied:.*plan/i);
+    assert.match(command.observation, /Denied:.*plan/i);
+    assert.equal(proposal.effect, 'none');
+    assert.equal(command.effect, 'none');
+  }
 });

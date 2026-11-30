@@ -39,6 +39,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private readonly pendingAttachments: Attachment[] = [];
   private readonly messageAttachments = new Map<string, Attachment[]>();
   private abortController?: AbortController;
+  private pendingPlanRevision = '';
   private pendingSelectionCheck = false;
   private activeChatId: string = randomUUID();
   private hasResolvedView = false;
@@ -176,8 +177,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           break;
         case 'accept':
           if (message.id) {
+            const accepted = this.patches.get(message.id);
             await this.patches.accept(message.id);
+            if (accepted) this.markProposalBatchApplied([accepted.path]);
             this.patches.clearCompleted();
+            this.persistMessages();
             await this.postState();
           }
           break;
@@ -195,8 +199,13 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           }
           break;
         case 'acceptAll':
+          const acceptedPaths = this.patches.list()
+            .filter((proposal) => proposal.status === 'pending')
+            .map((proposal) => proposal.path);
           await this.patches.acceptAllPending();
+          this.markProposalBatchApplied(acceptedPaths);
           this.patches.clearCompleted();
+          this.persistMessages();
           await this.postState();
           break;
         case 'rejectAll':
@@ -215,6 +224,15 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         case 'rejectPlan':
           this.plans.reject();
           await this.postState();
+          break;
+        case 'requestPlanChanges':
+          if (message.text?.trim()) {
+            // Rejecting releases the suspended run. After it settles, send the
+            // feedback as a visible user turn so the revised plan has context.
+            this.pendingPlanRevision = message.text.trim();
+            this.plans.reject();
+            await this.postState();
+          }
           break;
         case 'cancelPlan':
           // Cancelling is stronger than rejecting: resolve the approval wait
@@ -298,6 +316,23 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
+  /**
+   * Replace the stale "not written" review text after the write succeeds.
+   * This updates chat state only; accepting the proposal already wrote files.
+   */
+  private markProposalBatchApplied(paths: string[]): void {
+    if (!paths.length) return;
+    const message = [...this.messages].reverse().find((item) =>
+      item.role === 'assistant' &&
+      item.content.includes('Nothing in this batch has been written to disk yet.') &&
+      paths.some((filePath) => item.content.includes(filePath))
+    );
+    if (!message) return;
+    message.content = message.content
+      .replace('Nothing in this batch has been written to disk yet.', 'Accepted and written to disk successfully.')
+      .replace(/\n\nUse Accept or Accept all below to apply (?:it|them)\./, '');
+  }
+
   private async runPrompt(mode: AgentMode, text: string, editMessageId?: string): Promise<void> {
     if (this.busy) {
       void vscode.window.showInformationMessage('Vectra is already working. Stop the current request first.');
@@ -375,6 +410,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.abortController = undefined;
       this.persistMessages();
       await this.postState();
+      const revision = this.pendingPlanRevision;
+      this.pendingPlanRevision = '';
+      if (revision) {
+        queueMicrotask(() => void this.runPrompt('agent', `Revise the proposed plan with this feedback: ${revision}`));
+      }
     }
   }
 

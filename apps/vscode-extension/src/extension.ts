@@ -17,6 +17,7 @@ import { ModelInfo, ProviderId } from './types';
 import { getConfig, updateModel, updateOpenAICompatibleAllowInsecureTls, updateOpenAICompatibleBaseUrl, updateProvider } from './utils/config';
 import { LocalChatHistory } from './history/LocalChatHistory';
 import { ChatGPTAuthManager } from './auth/chatgpt';
+import { preferredChatGPTModel } from './providers/ChatGPTProvider';
 
 let localLlama: LlamaCppRuntime | undefined;
 let extensionOutput: vscode.OutputChannel | undefined;
@@ -331,7 +332,8 @@ async function configureChatGPT(
       return;
     }
     await updateProvider('chatgpt');
-    if (choice.action === 'model' || !getConfig().model) await selectProviderModel(providers, chat);
+    if (choice.action === 'model') await selectProviderModel(providers, chat);
+    else await selectDefaultChatGPTModel(providers, chat);
     await chat.refresh();
     return;
   }
@@ -344,7 +346,19 @@ async function configureChatGPT(
   await updateModel('');
   await chat.refresh();
   void vscode.window.showInformationMessage(`Vectra connected to ChatGPT as ${connected.email}.`);
-  await selectProviderModel(providers, chat);
+  await selectDefaultChatGPTModel(providers, chat);
+}
+
+/** Select a low-cost account model without interrupting login with a picker. */
+async function selectDefaultChatGPTModel(providers: ProviderManager, chat: ChatViewProvider): Promise<void> {
+  const models = await vscode.window.withProgress(
+    { location: vscode.ProgressLocation.Notification, title: 'Vectra: choosing an efficient ChatGPT model…' },
+    () => providers.listModels()
+  );
+  const model = preferredChatGPTModel(models);
+  if (!model) throw new Error('This ChatGPT account did not return any models available to Vectra.');
+  await updateModel(model.id);
+  await chat.refresh();
 }
 
 async function selectProviderModel(providers: ProviderManager, chat: ChatViewProvider): Promise<void> {
@@ -360,11 +374,10 @@ async function selectProviderModel(providers: ProviderManager, chat: ChatViewPro
   if (config.provider === 'chatgpt' && models.length === 0) {
     throw new Error('This ChatGPT account did not return any models available to Vectra. Try reconnecting with an eligible ChatGPT account.');
   }
-  // A connected ChatGPT account must always have a usable model. Save the
-  // first eligible model before opening the optional picker so dismissing the
-  // picker cannot leave Vectra in a connected-but-unusable state.
+  // Manual selection is an advanced path. Login uses the economical automatic
+  // choice above, while this picker lets an informed user override it.
   if (config.provider === 'chatgpt' && !config.model) {
-    await updateModel(models[0].id);
+    await updateModel(preferredChatGPTModel(models)?.id ?? models[0].id);
     await chat.refresh();
   }
   const manual = '$(edit) Enter model ID manually…';

@@ -38,3 +38,25 @@ test('the shared session is busy before extension state is posted', () => {
   assert.ok(progress > busyState, 'expected playful progress after publishing busy state');
   assert.ok(controller > progress, 'expected generation to start after the UI is ready');
 });
+
+test('completed responses retain a safe, inspectable work log', () => {
+  const webview = fs.readFileSync('media/main.js', 'utf8');
+  const styles = fs.readFileSync('media/main.css', 'utf8');
+
+  assert.match(webview, /const executionHistory = new Map/);
+  assert.match(webview, /executionHistory\.set\(answer\.id/);
+  assert.match(webview, /Work log ·/);
+  assert.match(webview, /Analyzing the available context and deciding the next safe action/);
+  assert.doesNotMatch(webview, /body\.textContent = thinkingText/);
+  assert.match(styles, /\.response-brain\.active/);
+  assert.match(styles, /\.execution-trail/);
+});
+
+test('live identity is prominent and detailed activity text is retained', () => {
+  const script = fs.readFileSync('media/main.js', 'utf8');
+  const styles = fs.readFileSync('media/main.css', 'utf8');
+
+  assert.match(script, /text\.length > 180/);
+  assert.match(styles, /\.response-brain\{width:24px;height:24px/);
+  assert.match(styles, /animation:brainSparkle 1\.05s/);
+});

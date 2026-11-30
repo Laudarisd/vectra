@@ -73,18 +73,21 @@ button:focus-visible,textarea:focus-visible{outline:1px solid var(--vscode-focus
 .message.user{background:var(--vscode-input-background)}
 .message.assistant{background:var(--vscode-editorWidget-background)}
 .message-header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-.message-meta{font-weight:600;font-size:.86em;margin-bottom:6px;opacity:.78}
+.message-meta{display:flex;align-items:center;gap:6px;font-weight:600;font-size:.86em;margin-bottom:6px;opacity:.78}
+.response-brain{width:24px;height:24px;display:block;object-fit:contain;border-radius:50%;transform-origin:center}
+.response-brain.active{animation:brainSparkle 1.05s ease-in-out infinite;filter:brightness(1.15) drop-shadow(0 0 5px var(--vscode-progressBar-background,currentColor))}
 .message-action{border:0;background:transparent;color:var(--vscode-textLink-foreground);border-radius:4px;padding:1px 4px;font-size:.78em;white-space:nowrap}
 .message-action:disabled{cursor:default;opacity:.45}
 .message-content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.48}
 .empty-state{border:1px dashed var(--vscode-widget-border,var(--vscode-input-border));border-radius:8px;padding:14px;margin-top:8px;opacity:.87;line-height:1.45}
 .empty-title{font-weight:700;margin-bottom:5px}
 .activity-message{border-style:dashed}
-.activity-log{display:flex;flex-direction:column;gap:6px}
-.activity-step{position:relative;display:flex;align-items:center;gap:8px;font-size:.92em;opacity:.86;transition:opacity .2s}
-.activity-step:not(:last-child)::before{content:'';position:absolute;left:5px;top:17px;bottom:-8px;width:2px;border-radius:1px;background:var(--vscode-widget-border,var(--vscode-input-border));opacity:.55}
+.activity-log{display:flex;flex-direction:column;gap:7px;position:relative;padding-left:3px}
+.activity-step{position:relative;display:flex;align-items:flex-start;gap:9px;min-height:18px;font-size:.92em;line-height:1.38;opacity:.9;transition:opacity .2s}
+.activity-step:not(:last-child)::before{content:'';position:absolute;left:5px;top:15px;bottom:-10px;width:2px;border-radius:2px;background:var(--vscode-focusBorder,var(--vscode-widget-border));opacity:.7}
+.activity-step:not(:last-child)::after{content:'';position:absolute;left:5px;top:15px;width:7px;height:2px;background:var(--vscode-focusBorder,var(--vscode-widget-border));opacity:.7}
 .activity-time{margin-left:auto;padding-left:8px;font-size:.88em;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap}
-/* Live "Thinking..." block: collapsible, streams the model's private reasoning */
+/* Live reasoning status: shows activity without exposing private chain-of-thought. */
 .thinking-block{margin:2px 0 8px;border:1px solid var(--vscode-widget-border,var(--vscode-input-border));border-radius:8px;background:var(--vscode-editorWidget-background)}
 .thinking-block>summary{display:flex;align-items:center;gap:8px;padding:6px 10px;cursor:pointer;font-size:.9em;font-weight:600;opacity:.8;list-style:none}
 .thinking-block>summary::-webkit-details-marker{display:none}
@@ -102,6 +105,13 @@ button:focus-visible,textarea:focus-visible{outline:1px solid var(--vscode-focus
 .activity-group[open]>summary::before{transform:rotate(90deg)}
 .activity-group>.activity-step{margin-left:4px}
 @keyframes spin{to{transform:rotate(360deg)}}
+@keyframes brainSparkle{0%,100%{transform:scale(.9) rotate(-3deg);opacity:.7;filter:brightness(.9) drop-shadow(0 0 3px var(--vscode-progressBar-background,currentColor))}45%{transform:scale(1.18) rotate(3deg);opacity:1;filter:brightness(1.55) drop-shadow(0 0 6px var(--vscode-progressBar-background,currentColor)) drop-shadow(0 0 13px var(--vscode-focusBorder,currentColor))}70%{transform:scale(1.03);filter:brightness(1.25) drop-shadow(0 0 8px var(--vscode-progressBar-background,currentColor))}}
+.execution-trail{margin-top:9px;padding-top:7px;border-top:1px solid var(--vscode-widget-border,var(--vscode-input-border))}
+.execution-trail>summary{cursor:pointer;list-style:none;font-size:.82em;font-weight:650;opacity:.72}
+.execution-trail>summary::-webkit-details-marker{display:none}
+.execution-trail>summary::before{content:'›';display:inline-block;margin-right:6px;transition:transform .15s}
+.execution-trail[open]>summary::before{transform:rotate(90deg)}
+.execution-trail>.activity-log{margin-top:8px;padding-left:2px}
 .todo-panel{display:flex;flex-direction:column;gap:6px;margin:9px 0;padding:9px;border:1px solid var(--vscode-widget-border,var(--vscode-input-border));border-radius:8px;background:var(--vscode-editorWidget-background)}
 .message .todo-panel{margin:7px 0 0;padding:6px 0 0;border:0;border-top:1px solid var(--vscode-widget-border,var(--vscode-input-border));border-radius:0;background:transparent}
 .todo-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
@@ -126,14 +136,19 @@ button:focus-visible,textarea:focus-visible{outline:1px solid var(--vscode-focus
 .plan-icon-button{width:24px;height:24px;display:grid;place-items:center;border:0;border-radius:4px;padding:0;background:transparent;color:var(--vscode-foreground);font-size:15px;line-height:1}
 .plan-icon-button:hover{background:var(--vscode-list-hoverBackground)}
 .plan-cancel-button:hover{color:var(--vscode-errorForeground)}
-.plan-status-icon,.plan-step-check{display:inline-grid;place-items:center;border:1.5px solid var(--vscode-widget-border,currentColor);color:transparent;background:transparent}
+.plan-status-icon{display:inline-grid;place-items:center;border:1.5px solid var(--vscode-widget-border,currentColor);color:transparent;background:transparent}
 .plan-status-icon{width:15px;height:15px;border-radius:4px;font-size:10px}
-.plan-status-icon.approved,.plan-step-check.approved{color:var(--vscode-charts-green,currentColor);border-color:var(--vscode-charts-green,currentColor)}
-.plan-status-icon.rejected,.plan-step-check.rejected{color:var(--vscode-errorForeground,currentColor);border-color:var(--vscode-errorForeground,currentColor)}
+.plan-status-icon.approved{color:var(--vscode-charts-green,currentColor);border-color:var(--vscode-charts-green,currentColor)}
+.plan-status-icon.rejected{color:var(--vscode-errorForeground,currentColor);border-color:var(--vscode-errorForeground,currentColor)}
 .inline-plan-body{padding:0 9px 9px;border-top:1px solid var(--vscode-widget-border,var(--vscode-input-border))}
 .plan-steps{display:flex;flex-direction:column;gap:7px;margin:9px 0}
-.plan-step{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:8px;line-height:1.35}
-.plan-step-check{width:15px;height:15px;margin-top:1px;border-radius:3px;font-size:10px}
+.plan-step{display:grid;grid-template-columns:17px minmax(0,1fr);align-items:start;gap:8px;line-height:1.35;cursor:pointer}
+.plan-step-check{width:16px;height:16px;margin:1px 0 0;accent-color:var(--vscode-button-background);cursor:pointer}
+.plan-step-check:disabled{cursor:default}
+.plan-review-progress{margin:-2px 0 8px;font-size:.8em;opacity:.64}
+.plan-revision{display:flex;flex-direction:column;gap:7px;margin:7px 0;padding:8px;border:1px solid var(--vscode-focusBorder,var(--vscode-widget-border));border-radius:7px;background:var(--vscode-input-background)}
+.plan-revision-input{min-height:54px;max-height:120px;resize:vertical;border-color:var(--vscode-input-border,var(--vscode-widget-border))}
+.plan-decision-actions{padding-top:2px}
 .proposal-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .proposal-path{font-family:var(--vscode-editor-font-family);font-size:.92em;overflow-wrap:anywhere}
 .badge{border:1px solid var(--vscode-widget-border,currentColor);border-radius:999px;padding:2px 6px;font-size:.75em;white-space:nowrap;opacity:.8}

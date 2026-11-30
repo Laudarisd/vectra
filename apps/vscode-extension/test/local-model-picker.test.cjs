@@ -106,15 +106,20 @@ test('choosing a model folder saves it and reopens the picker without deadlockin
 
   outer.selectedItems = [outer.items.find((item) => item.action === 'chooseFolder')];
   outer._accept.forEach((fn) => fn());
+  // The replacement must be created promptly even when saving VS Code
+  // settings is slower than filesystem discovery.
   await settle();
 
   // Releasing the re-entrancy guard before running the sub-flow is what keeps
   // this from awaiting its own promise forever.
   assert.ok(pickers.length > opened, 'choosing a folder must reopen the picker');
-  assert.equal(store.localModelDirectory, chosenFolder, 'the folder must be persisted as the default');
+  assert.match(pickers.at(-1).items.find((item) => item.action === 'chooseFolder').detail, new RegExp(chosenFolder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 
   pickers.at(-1).hide();
   const result = await Promise.race([promise, new Promise((_r, reject) => setTimeout(() => reject(new Error('deadlocked')), 5_000))]);
   assert.equal(result, undefined);
+  // The replacement opens immediately while the VS Code setting is saved in
+  // parallel. The outer flow does not finish until both have completed.
+  assert.equal(store.localModelDirectory, chosenFolder, 'the folder must be persisted as the default');
   assert.equal(outer.disposed, true, 'the outer picker must not be left undisposed');
 });

@@ -2,9 +2,23 @@
 
 ## 1.2.4
 
-- Added **Continue with ChatGPT** as a separate provider before API Key, using browser OAuth/OIDC with PKCE, a loopback-only callback, verified identity tokens, VS Code SecretStorage, rotating refresh tokens, and account-specific model discovery.
-- Routed ChatGPT plan inference through the supported streaming Responses API with response storage disabled while preserving the existing Vectra agent, skills, workspace context, reviewed edits, terminal confirmations, attachments, and selection review.
-- Added connected-account status, model selection, and sign-out controls without changing local models or API-key providers. Claude remains on its documented Anthropic API-key path.
+### New: Continue with ChatGPT
+
+- Added **Continue with ChatGPT** as its own connection, placed before API Key. Sign in through your browser and use an eligible ChatGPT plan with no OpenAI API key.
+- Sign-in uses browser OAuth/OIDC with PKCE, a loopback-only callback, verified identity tokens, VS Code SecretStorage, and rotating refresh tokens. Vectra never reads your ChatGPT conversations.
+- ChatGPT plan requests go through the supported streaming Responses API with response storage disabled, and still use the full Vectra agent: skills, workspace context, reviewed edits, confirmed terminal commands, attachments, and selection review.
+- Added connected-account status, account-specific model discovery and selection, and sign-out.
+
+### Cloud models side by side
+
+- GPT (ChatGPT plan or OpenAI API key), Claude (Anthropic API key), Gemini, and local models are all selectable from the same sidebar. Claude stays on its documented Anthropic API-key path; local models and API-key providers are unchanged.
+- Improved agent thinking so longer tasks are planned and reasoned through more reliably.
+
+### Sidebar improvements
+
+- The selected connection (ChatGPT, API Key, or Local Model) is now highlighted in blue, matching the selected Agent / Ask / Check Selection mode.
+- **History** moved next to **New Chat** under the message box; it opens a compact list of saved local chats above the composer.
+- **Download** now highlights the single best model for your PC at the top of the list (pre-selected, with your detected GPU memory and RAM), followed by other models that fit.
 
 ## 1.2.3
 

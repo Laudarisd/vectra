@@ -51,8 +51,8 @@ button:focus-visible,textarea:focus-visible{outline:1px solid var(--vscode-focus
 .brand{font-size:14px;font-weight:700;white-space:nowrap}
 .settings-button{width:34px;height:34px;min-width:34px;min-height:34px;border:1px solid var(--vscode-widget-border,var(--vscode-input-border));border-radius:8px;background:transparent;color:var(--vscode-foreground);font-size:18px;display:grid;place-items:center;padding:0}
 .settings-button:hover,.connection-button:hover,.secondary:hover,.danger-outline:hover,.message-action:hover{background:var(--vscode-list-hoverBackground)}
-.history-panel{flex:0 0 auto;margin:0 10px 6px;border:1px solid var(--vscode-widget-border,var(--vscode-input-border));border-radius:6px;max-height:150px;overflow:auto}
-.history-panel>summary{cursor:pointer;padding:5px 7px;font-size:11px;font-weight:600}
+.history-panel{margin:0 0 7px;border:1px solid var(--vscode-widget-border,var(--vscode-input-border));border-radius:6px;max-height:180px;overflow:auto;background:var(--vscode-editorWidget-background)}
+.history-title{padding:5px 7px 2px;font-size:11px;font-weight:600;opacity:.75}
 .chat-history{padding:0 5px 5px}
 .history-item{display:flex;gap:4px;margin-top:3px}
 .history-open{flex:1;min-width:0;border:0;border-radius:4px;padding:4px 5px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:transparent;color:var(--vscode-foreground)}
@@ -62,7 +62,8 @@ button:focus-visible,textarea:focus-visible{outline:1px solid var(--vscode-focus
 .connection-bar{display:grid;grid-template-columns:1fr .8fr 1fr .55fr .75fr;gap:4px;padding:2px 10px 8px;border-bottom:1px solid var(--vscode-sideBar-border,transparent);flex:0 0 auto}
 .connection-button,.secondary,.danger-outline{border:1px solid var(--vscode-widget-border,var(--vscode-input-border));color:var(--vscode-foreground);background:transparent;border-radius:6px}
 .connection-button{min-width:0;padding:6px 3px;font-size:10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.active-connection{border-color:var(--vscode-focusBorder);background:var(--vscode-list-inactiveSelectionBackground)}
+.active-connection,.secondary.active{background:var(--vscode-list-activeSelectionBackground);color:var(--vscode-list-activeSelectionForeground);border-color:var(--vscode-focusBorder,var(--vscode-widget-border))}
+.active-connection:hover,.secondary.active:hover{background:var(--vscode-list-activeSelectionBackground)}
 .warning{border-color:var(--vscode-inputValidation-warningBorder)}
 .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:4px 10px 7px;flex:0 0 auto}
 .mode{min-width:0;border:1px solid var(--vscode-widget-border,var(--vscode-input-border));color:var(--vscode-foreground);background:transparent;padding:5px 6px;border-radius:6px;font-size:11px;line-height:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

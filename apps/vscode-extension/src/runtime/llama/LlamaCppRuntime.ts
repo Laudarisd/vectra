@@ -38,7 +38,7 @@ import {
 import { findLatestAsset, findServerExecutable, installDirFor, installLatestLlamaCpp, LlamaCppAsset } from './LlamaCppInstaller';
 import { CatalogEntry, CURATED_MODELS } from '../../models/ModelCatalog';
 import { downloadFile } from '../../models/ModelDownloader';
-import { recommendCatalogTiers } from '../../models/ModelRecommender';
+import { describeHardwareBudget, pickBestCatalogEntry, recommendCatalogTiers } from '../../models/ModelRecommender';
 import { buildLlamaRuntimeProfile, parseLlamaServerFlags } from './LlamaRuntimeProfile';
 
 const execFileAsync = promisify(execFile);
@@ -55,6 +55,8 @@ type SearchQuickPickItem = vscode.QuickPickItem & { result?: HfSearchResult; act
 export class LlamaCppRuntime implements vscode.Disposable {
   private process?: ChildProcess;
   private readonly output = vscode.window.createOutputChannel('Vectra · llama.cpp');
+  /** Top pick + hardware summary for the download picker; kept so Back-navigation from search re-renders the same highlight. */
+  private catalogHighlight: { best?: CatalogEntry; hardware?: string } = {};
   private currentModelPath = '';
   private currentMmprojPath = '';
   private lastArgsKey = '';
@@ -392,16 +394,29 @@ export class LlamaCppRuntime implements vscode.Disposable {
   private async pickCatalogEntry(): Promise<CatalogEntry | undefined> {
     const hw = await getHardwareSnapshot();
     const recommendations = recommendCatalogTiers(hw, CURATED_MODELS);
+    this.catalogHighlight = { best: pickBestCatalogEntry(recommendations), hardware: describeHardwareBudget(hw) };
     return this.showCatalogPicker(recommendations.fast, recommendations.hybrid);
   }
 
   private async showCatalogPicker(recommended: CatalogEntry[], hybrid: CatalogEntry[] = []): Promise<CatalogEntry | undefined> {
-    const llmEntries = recommended.filter((entry) => entry.kind === 'llm');
-    const vlmEntries = recommended.filter((entry) => entry.kind === 'vlm');
+    const { best, hardware } = this.catalogHighlight;
+    const llmEntries = recommended.filter((entry) => entry.kind === 'llm' && entry.id !== best?.id);
+    const vlmEntries = recommended.filter((entry) => entry.kind === 'vlm' && entry.id !== best?.id);
 
     const items: CatalogQuickPickItem[] = [];
+    if (best) {
+      // First item is the active (highlighted) row when the picker opens, so
+      // pressing Enter downloads the best match for this machine.
+      items.push({ label: 'Best match for your PC', kind: vscode.QuickPickItemKind.Separator });
+      items.push({
+        label: `$(star-full) ${best.label}`,
+        description: `Recommended · ${best.family} · ${best.paramCount}B · ${formatBytes(best.sizeBytes)}`,
+        detail: `Largest model that runs fully on your hardware${hardware ? ` (${hardware})` : ''}`,
+        entry: best
+      });
+    }
     if (llmEntries.length) {
-      items.push({ label: 'Recommended for your hardware', kind: vscode.QuickPickItemKind.Separator });
+      items.push({ label: best ? 'Also fits your hardware' : 'Recommended for your hardware', kind: vscode.QuickPickItemKind.Separator });
       items.push(...llmEntries.map(toCatalogPickItem));
     }
     if (vlmEntries.length) {
@@ -416,8 +431,10 @@ export class LlamaCppRuntime implements vscode.Disposable {
     items.push({ label: '$(search) Search Hugging Face for more…', action: 'search' });
 
     const picked = await vscode.window.showQuickPick(items, {
-      title: 'Vectra: Download Model',
-      placeHolder: recommended.length
+      title: hardware ? `Vectra: Download Model — ${hardware}` : 'Vectra: Download Model',
+      placeHolder: best
+        ? `★ ${best.label} is the best match for your PC — press Enter, or pick another`
+        : recommended.length
         ? 'Choose a recommended model, or search for more'
         : 'No curated model fits your detected hardware — search Hugging Face instead',
       matchOnDescription: true,

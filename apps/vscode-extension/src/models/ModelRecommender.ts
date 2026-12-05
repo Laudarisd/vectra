@@ -49,3 +49,21 @@ export function recommendCatalogTiers(hw: HardwareSnapshot, catalog: CatalogEntr
     .slice(0, limitPerTier);
   return { fast, hybrid };
 }
+
+/**
+ * The single model to highlight in the download picker: the largest text
+ * model that runs fully inside the machine's budget (fast tier), falling back
+ * to the largest fitting vision model. Hybrid entries are never the top pick
+ * because partial offload is noticeably slower.
+ */
+export function pickBestCatalogEntry(recommendations: CatalogRecommendations): CatalogEntry | undefined {
+  return recommendations.fast.find((entry) => entry.kind === 'llm') ?? recommendations.fast[0];
+}
+
+/** One-line hardware summary shown beside the recommendation, e.g. "8 GB GPU memory · 32 GB RAM".
+ * Machines without a sized GPU (including Apple Silicon's unified memory) show RAM only. */
+export function describeHardwareBudget(hw: HardwareSnapshot): string {
+  const gb = (mib: number) => `${Math.max(1, Math.round(mib / 1024))} GB`;
+  const ram = `${gb(hw.totalRamMiB)} RAM`;
+  return hw.maxVramMiB ? `${gb(hw.maxVramMiB)} GPU memory · ${ram}` : ram;
+}

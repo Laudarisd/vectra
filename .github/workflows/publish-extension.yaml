@@ -1,12 +1,24 @@
 name: Publish Vectra AI
 
+# Releases the VS Code extension automatically.
+#
+# Push to main  -> if apps/vscode-extension/package.json has a version that has
+#                  no v<version> tag yet, the extension is tested, packaged,
+#                  published to the VS Marketplace, tagged, and attached to a
+#                  GitHub release. If the tag already exists, nothing is published.
+# Push a v* tag -> publishes that version (the manual path still works).
+#
+# See RELEASING.md for the full checklist.
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: vectra-marketplace-publish
@@ -20,8 +32,33 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether to release
+        id: release
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./apps/vscode-extension/package.json').version")
+          TAG="v$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            if [ "$GITHUB_REF_NAME" != "$TAG" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $VERSION"
+              exit 1
+            fi
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists - version was not bumped, nothing to publish."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "New version $VERSION - releasing."
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Setup Node.js
+        if: steps.release.outputs.publish == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -29,26 +66,42 @@ jobs:
           cache-dependency-path: apps/vscode-extension/package-lock.json
 
       - name: Install dependencies
+        if: steps.release.outputs.publish == 'true'
         run: npm ci --prefix apps/vscode-extension
 
-      - name: Validate version
-        shell: bash
-        run: |
-          TAG="${GITHUB_REF_NAME#v}"
-          VERSION=$(node -p "require('./apps/vscode-extension/package.json').version")
-          test "$TAG" = "$VERSION"
-
-      - name: Package extension
-        run: npm run package --prefix apps/vscode-extension
-
       - name: Verify publishing credential
+        if: steps.release.outputs.publish == 'true'
         shell: bash
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: test -n "$VSCE_PAT"
 
+      - name: Test and package extension
+        if: steps.release.outputs.publish == 'true'
+        run: npm run package --prefix apps/vscode-extension
+
       - name: Publish to Marketplace
+        if: steps.release.outputs.publish == 'true'
         working-directory: apps/vscode-extension
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx vsce publish --packagePath "vectra-ai-${GITHUB_REF_NAME#v}.vsix"
+        run: npx vsce publish --skip-duplicate --packagePath "vectra-ai-${{ steps.release.outputs.version }}.vsix"
+
+      # Runs after a successful publish, so a failed publish leaves no tag and
+      # the next push to main simply retries.
+      - name: Tag and create GitHub release
+        if: steps.release.outputs.publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub release $TAG already exists."
+            exit 0
+          fi
+          gh release create "$TAG" "apps/vscode-extension/vectra-ai-$VERSION.vsix" \
+            --target "$GITHUB_SHA" \
+            --title "Vectra AI $TAG" \
+            --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/apps/vscode-extension/CHANGELOG.md) for what changed in $VERSION."

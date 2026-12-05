@@ -40,7 +40,7 @@
   const els = {
     messages: $('messages'), history: $('chatHistory'), historyPanel: $('historyPanel'), attachments: $('attachments'),
     prompt: $('prompt'), send: $('sendButton'), stop: $('stopButton'), attach: $('attachButton'),
-    clear: $('clearButton'), chatgpt: $('chatgptButton'), api: $('apiKeyButton'), local: $('localModelButton'), test: $('testButton'),
+    clear: $('clearButton'), historyToggle: $('historyButton'), chatgpt: $('chatgptButton'), api: $('apiKeyButton'), local: $('localModelButton'), test: $('testButton'),
     download: $('downloadModelButton'),
     settings: $('settingsButton'), dialog: $('settingsDialog'), runtime: $('runtimeInfo'),
     capability: $('capabilityInfo'), advanced: $('advancedSettingsButton'), support: $('supportButton'),
@@ -60,9 +60,7 @@
     cancelEditing(true);
     vscode.postMessage({ type: 'clearChat' });
   });
-  els.historyPanel.addEventListener('toggle', () => {
-    if (els.historyPanel.open) vscode.postMessage({ type: 'refreshHistory' });
-  });
+  els.historyToggle.addEventListener('click', () => setHistoryOpen(els.historyPanel.classList.contains('hidden')));
   els.api.addEventListener('click', () => vscode.postMessage({ type: 'setApiKey' }));
   els.chatgpt.addEventListener('click', () => vscode.postMessage({ type: 'connectChatGPT' }));
   els.local.addEventListener('click', () => vscode.postMessage({ type: 'selectLocalModel' }));
@@ -395,12 +393,22 @@
     }
   }
 
+  function setHistoryOpen(open) {
+    els.historyPanel.classList.toggle('hidden', !open);
+    els.historyToggle.classList.toggle('active', open);
+    els.historyToggle.setAttribute('aria-expanded', String(open));
+    if (open) vscode.postMessage({ type: 'refreshHistory' });
+  }
+
   function renderHistory() {
     els.history.replaceChildren();
     for (const chat of state.history || []) {
       const row = document.createElement('div');
       row.className = 'history-item';
-      const open = button(chat.title || 'New chat', 'history-open', () => vscode.postMessage({ type: 'openHistory', id: chat.id }));
+      const open = button(chat.title || 'New chat', 'history-open', () => {
+        setHistoryOpen(false);
+        vscode.postMessage({ type: 'openHistory', id: chat.id });
+      });
       open.title = chat.title || 'New chat';
       open.disabled = state.busy;
       const remove = button('×', 'history-delete', () => vscode.postMessage({ type: 'deleteHistory', id: chat.id }));

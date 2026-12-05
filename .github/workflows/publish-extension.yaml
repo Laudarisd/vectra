@@ -2,10 +2,9 @@ name: Publish Vectra AI
 
 # Releases the VS Code extension automatically.
 #
-# Push to main  -> if apps/vscode-extension/package.json has a version that has
-#                  no v<version> tag yet, the extension is tested, packaged,
-#                  published to the VS Marketplace, tagged, and attached to a
-#                  GitHub release. If the tag already exists, nothing is published.
+# Push to main  -> automatically picks the next patch version when the current
+#                  version is already tagged, then tests, packages, publishes,
+#                  tags, and creates a GitHub release.
 # Push a v* tag -> publishes that version (the manual path still works).
 #
 # See RELEASING.md for the full checklist.
@@ -41,47 +40,57 @@ jobs:
         run: |
           VERSION=$(node -p "require('./apps/vscode-extension/package.json').version")
           TAG="v$VERSION"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             if [ "$GITHUB_REF_NAME" != "$TAG" ]; then
               echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $VERSION"
               exit 1
             fi
-            echo "publish=true" >> "$GITHUB_OUTPUT"
           elif git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists - version was not bumped, nothing to publish."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "New version $VERSION - releasing."
-            echo "publish=true" >> "$GITHUB_OUTPUT"
+            VERSION=$(node -p "const [a,b,c]=require('./apps/vscode-extension/package.json').version.split('.').map(Number); `${a}.${b}.${c+1}`")
+            TAG="v$VERSION"
+            echo "Current version is already released; automatically upgrading to $VERSION."
           fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
-        if: steps.release.outputs.publish == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: apps/vscode-extension/package-lock.json
 
+      - name: Synchronize automatically selected version
+        if: github.ref_type == 'branch'
+        shell: bash
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          CURRENT=$(node -p "require('./apps/vscode-extension/package.json').version")
+          if [ "$CURRENT" = "$VERSION" ]; then
+            exit 0
+          fi
+          npm version "$VERSION" --no-git-tag-version --prefix apps/vscode-extension
+          npm version "$VERSION" --no-git-tag-version
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json apps/vscode-extension/package.json apps/vscode-extension/package-lock.json
+          git commit -m "chore: bump release version to $VERSION"
+          git push origin HEAD:main
+
       - name: Install dependencies
-        if: steps.release.outputs.publish == 'true'
         run: npm ci --prefix apps/vscode-extension
 
       - name: Verify publishing credential
-        if: steps.release.outputs.publish == 'true'
         shell: bash
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: test -n "$VSCE_PAT"
 
       - name: Test and package extension
-        if: steps.release.outputs.publish == 'true'
         run: npm run package --prefix apps/vscode-extension
 
       - name: Publish to Marketplace
-        if: steps.release.outputs.publish == 'true'
         working-directory: apps/vscode-extension
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
@@ -90,7 +99,6 @@ jobs:
       # Runs after a successful publish, so a failed publish leaves no tag and
       # the next push to main simply retries.
       - name: Tag and create GitHub release
-        if: steps.release.outputs.publish == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -102,6 +110,6 @@ jobs:
             exit 0
           fi
           gh release create "$TAG" "apps/vscode-extension/vectra-ai-$VERSION.vsix" \
-            --target "$GITHUB_SHA" \
+            --target "$(git rev-parse HEAD)" \
             --title "Vectra AI $TAG" \
             --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/apps/vscode-extension/CHANGELOG.md) for what changed in $VERSION."

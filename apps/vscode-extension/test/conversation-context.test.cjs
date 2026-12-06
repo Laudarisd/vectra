@@ -58,7 +58,8 @@ test('real requests never route to the conversational path', () => {
     'read package.json',
     'continue',
     'explain this function',
-    'ok now add tests'
+    'ok now add tests',
+    'which day is today?'
   ];
   for (const text of work) {
     assert.equal(classifyTurn(text, 'agent'), 'work', `expected work for: ${text}`);

@@ -79,6 +79,14 @@ test('substantial research keeps working until evidence coverage is sufficient',
   assert.match(src, /searchCalls < 2 \|\| fetchCalls < 2/);
 });
 
+test('explicit web-search requests are executed by the host for local models', () => {
+  const src = fs.readFileSync('src/agent/AgentController.ts', 'utf8');
+  assert.match(src, /const mandatoryWebQuery = requestedWebQuery/);
+  assert.match(src, /type: 'web_search', query: mandatoryWebQuery/);
+  assert.match(src, /HOST-REQUIRED WEB SEARCH/);
+  assert.match(src, /find\(\(message\) => message\.role === 'user'/);
+});
+
 test('controller treats plan proposal as an approval boundary', () => {
   const src = fs.readFileSync('src/agent/AgentController.ts','utf8');
   assert.match(src, /proposedPlanAction = requestedActions\.find/);

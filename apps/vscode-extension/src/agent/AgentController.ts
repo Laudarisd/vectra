@@ -141,6 +141,23 @@ export class AgentController {
     // honest record of them is collected as they succeed and replayed in the
     // final summary — the model's own prose is not trusted for this.
     const workspaceMutations: string[] = [];
+    const observations: string[] = [];
+
+    // Do not leave an explicit web-search request to model judgment. Small
+    // local models sometimes select an unrelated query—or narrate a search
+    // without calling the tool. The host performs the requested first search
+    // with the user's exact topic and gives its evidence to either harness.
+    const mandatoryWebQuery = requestedWebQuery(request.userText, request.history);
+    if (mandatoryWebQuery) {
+      request.onProgress?.(`Searching web · “${truncateMiddle(mandatoryWebQuery, 80)}”…`);
+      const search = await this.toolRegistry.execute(
+        { type: 'web_search', query: mandatoryWebQuery, maxResults: 5 },
+        { mode: effectiveMode, permissionMode: request.permissionMode ?? config.permissionMode, mediaAttachments, signal: runSignal }
+      );
+      observations.push(
+        `HOST-REQUIRED WEB SEARCH for the user's requested topic. Use this evidence to answer the current task; do not replace it with an unrelated query.\n${search.observation}`
+      );
+    }
 
     if (config.agentHarness === 'deepagents') {
       const message = await this.runDeepAgent({
@@ -149,7 +166,7 @@ export class AgentController {
         permissionMode: request.permissionMode ?? config.permissionMode,
         history: request.history,
         workspaceContext,
-        observations: [],
+        observations,
         mediaAttachments,
         proposalIds,
         maxSteps: config.maxAgentSteps,
@@ -177,7 +194,7 @@ export class AgentController {
       permissionMode: request.permissionMode ?? config.permissionMode,
       history: request.history,
       workspaceContext,
-      observations: [],
+      observations,
       mediaAttachments,
       proposalIds,
       maxSteps: config.maxAgentSteps,
@@ -918,6 +935,31 @@ export function needsMoreResearch(task: string, searchCalls: number, fetchCalls:
   const researchShaped = /\b(?:deep\s+research|research|investigat(?:e|ion)|compare|comparison|literature|papers?|studies|systematic|evidence|sources?|citations?|due\s+diligence|market\s+analysis|competitive\s+analysis|latest\s+developments?|comprehensive|in[- ]depth)\b/i.test(task);
   if (!researchShaped) return false;
   return searchCalls < 2 || fetchCalls < 2;
+}
+
+/**
+ * Extract an explicit internet-search topic. A bare follow-up such as "do a
+ * web search" inherits the most recent user question instead of letting a
+ * small model invent a subject from workspace context.
+ */
+function requestedWebQuery(task: string, history: ChatMessage[]): string | undefined {
+  const value = String(task || '').trim();
+  const explicitlyRequestsWeb = /\b(?:search|look\s*up|browse|check)\s+(?:the\s+)?(?:web|internet|online)\b|\b(?:web|internet|online)\s+(?:search|look\s*up|browse)\b/i.test(value);
+  if (!explicitlyRequestsWeb) return undefined;
+
+  const stripped = value
+    .replace(/\b(?:you\s+(?:need|have)\s+to|please|can\s+you|could\s+you)\b/gi, ' ')
+    .replace(/\b(?:search|look\s*up|browse|check)\s+(?:the\s+)?(?:web|internet|online)\b/gi, ' ')
+    .replace(/\b(?:web|internet|online)\s+(?:search|look\s*up|browse)\b/gi, ' ')
+    .replace(/\b(?:do|perform|use|for|about|on)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (stripped.length >= 4) return stripped;
+
+  return [...history]
+    .reverse()
+    .find((message) => message.role === 'user' && message.content.trim())
+    ?.content.trim();
 }
 
 /**

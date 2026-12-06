@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.12
+
+- Fixed general date and time questions when using local models by providing the current host clock in both conversational and agent prompts.
+- Made explicit web-search requests run through the extension host in Ask and Agent modes, preventing small local models from skipping the search or inventing an unrelated query.
+- Bare follow-ups such as “do a web search” now reuse the most recent user question.
+
 ## 1.2.11
 
 - Added a link to the Vectra website at the top of the Marketplace README.

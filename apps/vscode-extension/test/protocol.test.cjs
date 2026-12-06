@@ -94,6 +94,11 @@ test('all extension prompts identify Vectra creator and repository', () => {
   }
 });
 
+test('chat and tool prompts include the host clock for date questions', () => {
+  assert.match(buildChatSystemPrompt(), /Current local date and time:/);
+  assert.match(buildSystemPrompt('ask'), /Current local date and time:/);
+});
+
 test('agent exposes multi-file context and complete project batch tools', () => {
   const prompt = buildSystemPrompt('agent');
   assert.match(prompt, /read_files/);

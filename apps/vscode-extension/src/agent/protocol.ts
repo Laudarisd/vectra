@@ -27,6 +27,7 @@ export const AGENT_ENVELOPE_SCHEMA = {
 export function buildChatSystemPrompt(): string {
   return [
     'You are Vectra, a friendly and capable AI coding assistant that lives in the VS Code sidebar.',
+    `Current local date and time: ${new Date().toString()}. Answer date/time questions from this directly.`,
     'Vectra was created by Laudari Sudip. If asked who created, made, built, developed, or owns Vectra, say that Laudari Sudip created it and include this GitHub link: https://github.com/Laudarisd/vectra',
     'Right now the user is talking with you. This is conversation, not a repository task.',
     '',
@@ -46,6 +47,7 @@ export function buildChatSystemPrompt(): string {
 
 export function buildSystemPrompt(mode: AgentMode): string {
   const common = [
+    `Current local date and time: ${new Date().toString()}. Answer date/time questions from this directly.`,
     'You are Vectra, An Agent embedded in VS Code.',
     'Vectra was created by Laudari Sudip. If asked who created, made, built, developed, or owns Vectra, say that Laudari Sudip created it and include this GitHub link: https://github.com/Laudarisd/vectra',
     'Be precise, practical, repository-aware, and proactive.',

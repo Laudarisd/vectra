@@ -24,6 +24,7 @@ import { AgentEventStream } from './AgentSession';
 import { VectraDeepAgentRuntime } from './DeepAgentRuntime';
 import { buildVectraSubagentSpecs, createVectraDiscoveryTools, createVectraHostTools, describeDeepAgentTool, describeVectraToolResult } from '../tools';
 import { Semaphore } from '../utils/concurrency';
+import { liveInformationQuery } from '../tools/web/liveWeb';
 
 const MAX_DELEGATIONS_PER_RUN = 3;
 
@@ -944,6 +945,8 @@ export function needsMoreResearch(task: string, searchCalls: number, fetchCalls:
  */
 function requestedWebQuery(task: string, history: ChatMessage[]): string | undefined {
   const value = String(task || '').trim();
+  const liveQuery = liveInformationQuery(value);
+  if (liveQuery) return liveQuery;
   const explicitlyRequestsWeb = /\b(?:search|look\s*up|browse|check)\s+(?:the\s+)?(?:web|internet|online)\b|\b(?:web|internet|online)\s+(?:search|look\s*up|browse)\b/i.test(value);
   if (!explicitlyRequestsWeb) return undefined;
 

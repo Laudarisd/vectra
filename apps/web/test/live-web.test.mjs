@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchWebPage, searchWeb } from '../core/dist/tools/web/liveWeb.js';
+import { fetchWebPage, liveInformationQuery, searchWeb } from '../core/dist/tools/web/liveWeb.js';
+
+test('live-information routing catches weather without hijacking ordinary questions', () => {
+  assert.equal(liveInformationQuery('how is weather in Sydney?'), 'how is weather in Sydney?');
+  assert.equal(liveInformationQuery('latest Node.js version'), 'latest Node.js version');
+  assert.equal(liveInformationQuery('explain dependency injection'), undefined);
+});
 
 test('web search falls back when the primary provider times out', async () => {
   const originalFetch = global.fetch;

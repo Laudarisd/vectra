@@ -79,9 +79,10 @@ test('substantial research keeps working until evidence coverage is sufficient',
   assert.match(src, /searchCalls < 2 \|\| fetchCalls < 2/);
 });
 
-test('explicit web-search requests are executed by the host for local models', () => {
+test('explicit searches and unmistakable live questions are executed by the host for local models', () => {
   const src = fs.readFileSync('src/agent/AgentController.ts', 'utf8');
   assert.match(src, /const mandatoryWebQuery = requestedWebQuery/);
+  assert.match(src, /liveInformationQuery\(value\)/);
   assert.match(src, /type: 'web_search', query: mandatoryWebQuery/);
   assert.match(src, /HOST-REQUIRED WEB SEARCH/);
   assert.match(src, /find\(\(message\) => message\.role === 'user'/);

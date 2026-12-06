@@ -12,6 +12,21 @@ const FETCH_TIMEOUT_MS = 15_000;
 const MAX_OUTPUT = 18_000;
 const USER_AGENT = 'Mozilla/5.0 (compatible; Vectra/1.0; +https://github.com/Laudarisd/vectra)';
 
+/**
+ * Return the user's prompt when it clearly requires fresh public information.
+ * This is intentionally narrower than general web research: its purpose is to
+ * keep small local models from having to make the first tool-selection decision
+ * for facts that cannot be answered reliably from training data or a workspace.
+ */
+export function liveInformationQuery(input: string): string | undefined {
+  const value = String(input ?? '').trim();
+  if (!value) return undefined;
+  const liveDomain = /\b(?:weather|forecast|temperature|headlines?|breaking\s+news|stock\s+price|share\s+price|crypto(?:currency)?\s+price|exchange\s+rate|currency\s+rate|market\s+price)\b/i;
+  const freshness = /\b(?:current|currently|latest|today|tonight|tomorrow|right\s+now|now|live|real[- ]time)\b/i;
+  const changingSubject = /\b(?:news|price|rate|version|release|law|regulation|schedule|score|standings|president|prime\s+minister|ceo)\b/i;
+  return liveDomain.test(value) || (freshness.test(value) && changingSubject.test(value)) ? value : undefined;
+}
+
 /** Search the public web and return up to `maxResults` numbered results (title, URL, snippet). */
 export async function searchWeb(query: string, maxResults?: number, signal?: AbortSignal): Promise<string> {
   const q = String(query ?? '').trim();

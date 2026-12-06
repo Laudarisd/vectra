@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.13
+
+- Made unmistakably live questions such as weather, current prices, exchange rates, and breaking news run an initial host-side web search instead of depending on small local models to select the tool.
+- Added the same live-information preflight to Vectra Web, including compatibility-mode evidence injection and recoverable network failures.
+
 ## 1.2.12
 
 - Fixed general date and time questions when using local models by providing the current host clock in both conversational and agent prompts.

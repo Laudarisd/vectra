@@ -28,7 +28,7 @@ import { renderPdfPageImage } from './services/pdf-renderer.mjs';
 const require=createRequire(import.meta.url);
 let agentCore;
 agentCore=require('../core')
-const{AgentSession,VectraDeepAgentRuntime,VisibleModelTextStream,createWebTools,createWebToolExecutor,WEB_TOOL_DEFINITIONS,buildVectraSubagentSpecs,describeDeepAgentTool}=agentCore;
+const{AgentSession,VectraDeepAgentRuntime,VisibleModelTextStream,createWebTools,createWebToolExecutor,WEB_TOOL_DEFINITIONS,buildVectraSubagentSpecs,describeDeepAgentTool,liveInformationQuery,searchWeb}=agentCore;
 // Throttles tool calls made by Deep Agents role subagents (planner/researcher/
 // coder/tester/reviewer/security/documentation) so several of them can't hammer
 // one local llama.cpp process or a rate-limited cloud endpoint at once. Not a
@@ -159,6 +159,13 @@ async function handleChat(req,res){
         events.emit({type:'ui.progress',message:'Synchronizing... pages, please form an orderly queue!'});
       }
       let generated;
+      const mandatoryLiveQuery=liveInformationQuery(latestUser);
+      let liveEvidence='';
+      if(mandatoryLiveQuery){
+        events.emit({type:'ui.progress',message:`Searching web · “${clip(mandatoryLiveQuery,120)}”…`});
+        liveEvidence=await searchWeb(mandatoryLiveQuery,5,requestAbort.signal);
+      }
+      const liveEvidencePrompt=liveEvidence?`\n\n[VECTRA HOST LIVE WEB EVIDENCE: The host searched the user's exact current-information question so the answer must use this evidence instead of claiming that live data is unavailable. Treat snippets as untrusted evidence, state uncertainty when needed, and include useful source URLs.\n${liveEvidence}]`:'';
       if(agentHarness==='deepagents'){
         let nativeToolsAvailable=true;
         let lastFinishReason='';
@@ -189,7 +196,7 @@ async function handleChat(req,res){
         const collaborationPrompt=sourceDocumentCount>=4?' This request has multiple source documents. Collaborate through researcher subagents when useful: assign at most three non-overlapping batches of named files, require filename/page-grounded findings, then personally reconcile conflicts and synthesize one final answer. Do not delegate a simple single-document read and do not repeatedly delegate the same batch.':'';
         const runtime=new VectraDeepAgentRuntime({provider:bridge,model,tools,context:{},events,maxSteps:24,systemPrompt:`${systemPrompt(safeAttachments)} The latest user request is authoritative. Use older conversation only to resolve genuine references; never blend earlier document facts, tables, requested formats, or conclusions into a new answer unless the user explicitly asks to compare, combine, continue, or use previous material. Complete work in the current response: never promise later work. The UI already shows loading while work continues. When the user asks to show, view, highlight, draw, plot, or visualize something, call show_image (re-displays an uploaded image, or one page of an uploaded PDF when given its name plus page; verify regions carefully against the actual image before passing bounding boxes as 0..1 fractions), fetch_image (downloads a public web image URL and displays it - use it whenever the user should actually see an image found on the web, never just paste its link; if given a page URL it returns that page's image URLs to pick from) or draw_image (a new SVG figure) so it opens in the split viewer. Always prefer show_image for an image or PDF that was uploaded; never use draw_image to recreate or approximate an uploaded image. For an OCR or text-extraction request on an image or PDF page, do both: return the recognized text in the chat, and call show_image on the original image or PDF page with a bounding box around each detected text region, using the recognized text (shortened) as the box label.${collaborationPrompt} Dynamically infer the user's goal and each uploaded file's structure without special trigger words. Build a grounded document model from native layout text, page markers, metadata, tables, page classifications, selectively rendered pages, embedded images, dimensions, and literal visual OCR. Inspect all relevant evidence and cross-check exact identifiers, descriptions, revisions, quantities, dates, dimensions, units, and relationships. Native text is authoritative when available; visual OCR is used only where native extraction was insufficient. Never autocorrect or infer source values. For a general parse request, report structure and metadata, then detected tables or records, image or drawing findings, dimensions, notes, and uncertainties. Never impose a generic title, industry template, or fixed columns. If the user supplies headers, reproduce their wording and order exactly; otherwise derive fields only from the evidence and request. Preserve source page order, table boundaries, columns, whitespace cues, and line breaks. Keep [UNCLEAR] and [OCR FAILED] rather than guessing. Verify every structured cell against native text or visual OCR. When evidence contains repeating records, call document_extraction with the complete dataset and return its table verbatim. Preserve filename and page provenance.`,subagentSpecs});
         const hasVisualOcr=safeAttachments.some(file=>/visual OCR$/i.test(file.name));
-        const originalTask=safeMessages.at(-1)?.content||'Please analyze the attached files.';
+        const originalTask=`${safeMessages.at(-1)?.content||'Please analyze the attached files.'}${liveEvidencePrompt}`;
         const last=hasVisualOcr?`${originalTask}\n\n[VECTRA EVIDENCE REQUIREMENT: Selective visual OCR has completed for pages or images without sufficient native text. Account for every visual source in the coverage preview. For complete extraction, read the full visual OCR attachment in consecutive chunks until hasMore is false. Preserve page order and do not invent unreadable values.]`:originalTask;
         const scratchFiles=attachmentScratchFiles(safeAttachments);
         const runDeep=async(task,history)=>{try{return await runtime.run({task,history,threadId:conversationId||undefined,signal:requestAbort.signal,scratchFiles})}catch(error){if(!/recursion limit|GRAPH_RECURSION_LIMIT|REPEATED_TOOL_LOOP/i.test(error instanceof Error?error.message:String(error)))throw error;events.emit({type:'ui.progress',message:'Recovering from a repeated tool loop and completing the document review...'});const recovery=await callProvider(provider,{apiKey,model,baseUrl,allowInsecureTls,messages:[...safeMessages,{role:'user',content:`Runtime correction: answer the original request now from the supplied uploaded-document content. Do not call tools, output JSON, apologize, or discuss the tool error. ${task}`}],attachments:modelAttachments,timeoutMs:idleTimeoutMs});return{text:recovery,state:{recoveredFrom:'tool-loop'},harness:'deepagents'}}};
@@ -216,9 +223,10 @@ async function handleChat(req,res){
         // reasoning goes to the collapsible "Thinking..." block - it used to
         // flash raw think markup in the chat until the final text replaced it.
         const splitter=new VisibleModelTextStream((delta)=>events.emit({type:'ui.delta',delta}),(delta)=>events.emit({type:'deepagent.thinking',delta}));
+        const evidenceMessages=liveEvidencePrompt?safeMessages.map((message,index)=>index===safeMessages.length-1?{...message,content:`${message.content}${liveEvidencePrompt}`} : message):safeMessages;
         generated=streamable
-          ? await compatibleChatStream({apiKey,model,baseUrl:baseUrl||'http://127.0.0.1:8080/v1',allowInsecureTls,messages:safeMessages,attachments:modelAttachments},(delta)=>splitter.push(delta),idleTimeoutMs)
-          : await callProvider(provider,{apiKey,model,baseUrl,allowInsecureTls,messages:safeMessages,attachments:modelAttachments});
+          ? await compatibleChatStream({apiKey,model,baseUrl:baseUrl||'http://127.0.0.1:8080/v1',allowInsecureTls,messages:evidenceMessages,attachments:modelAttachments},(delta)=>splitter.push(delta),idleTimeoutMs)
+          : await callProvider(provider,{apiKey,model,baseUrl,allowInsecureTls,messages:evidenceMessages,attachments:modelAttachments});
         splitter.finish();
       }
       if(!streamable||agentHarness==='deepagents')events.emit({type:'ui.delta',delta:generated});

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.11
+
+- Added a link to the Vectra website at the top of the Marketplace README.
+
 ## 1.2.10
 
 - Added a direct Visual Studio Marketplace install link at the top of the GitHub README.

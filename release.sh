@@ -14,8 +14,8 @@
 # the next patch number instead.
 set -euo pipefail
 
-VERSION="1.2.10"
-MESSAGE="docs: add Marketplace install link to the README"
+VERSION="1.2.11"
+MESSAGE="docs: add website link to the Marketplace README"
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 EXT="$ROOT/apps/vscode-extension"

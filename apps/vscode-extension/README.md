@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  <a href="https://laudarisd.github.io/vectra/"><strong>Visit the Vectra website</strong></a>
+</p>
+
+<p align="center">
   <a href="https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai"><img src="https://img.shields.io/badge/Visual_Studio_Marketplace-Install_Vectra_AI-007ACC?logo=visualstudiocode" alt="Install Vectra AI from the Visual Studio Marketplace"></a>
   <a href="https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai"><img src="https://img.shields.io/visual-studio-marketplace/v/laudarisd.vectra-ai?label=version" alt="Visual Studio Marketplace version"></a>
   <a href="https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai"><img src="https://img.shields.io/visual-studio-marketplace/i/laudarisd.vectra-ai?label=installs" alt="Visual Studio Marketplace installs"></a>
@@ -22,7 +26,7 @@ Use a GGUF model directly through llama.cpp, connect a running local API, use Ol
 
 > Published on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai) as **Vectra AI** (`laudarisd.vectra-ai`).
 
-Current extension release: **1.2.10**.
+Current extension release: **1.2.11**.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Laudarisd/vectra/main/docs/assets/vectra-chat.png" alt="A chat with Vectra AI in the VS Code sidebar, running a local Qwen3 4B model" width="520">

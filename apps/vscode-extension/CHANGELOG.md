@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.9
+
+- Refreshed the screenshots in the README and Marketplace listing to show the current sidebar, the local model picker, and the model download recommendations.
+- Documented the **Ask me** and **Full permission** modes under "Working safely".
+
 ## 1.2.8
 
 - The **Full permission** button is now highlighted in blue to match the rest of the composer, instead of the yellow warning colour.

@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vectra — an AI agent that runs on your own machine</title>
+  <meta name="description" content="Vectra is an AI agent for VS Code and the browser. Run a GGUF model on your CPU or GPU, connect a local server, or use a cloud provider.">
+  <meta property="og:title" content="Vectra — an AI agent that runs on your own machine">
+  <meta property="og:description" content="A coding agent for VS Code and the browser, with local CPU/GPU and cloud model support.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="vectra_web/logo.png">
+  <link rel="icon" type="image/png" href="vectra_web/logo.png">
+  <link rel="stylesheet" href="vectra_web/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top" aria-label="Vectra home">
+        <img src="vectra_web/logo.png" alt="" width="30" height="30">
+        <span>Vectra</span>
+      </a>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#models">Models</a>
+        <a href="#permissions">Permissions</a>
+        <a href="#products">Products</a>
+        <a href="#privacy">Privacy</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="link-quiet" href="https://github.com/Laudarisd/vectra">GitHub</a>
+        <a class="btn btn-primary btn-small" href="https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai">Install</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="pixels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">VS Code extension · Web app</p>
+          <h1>The AI agent that runs on <em>your own machine</em>.</h1>
+          <p class="lede">Vectra plans the work, edits your files, runs the commands and checks the result. Point it at a model on your CPU or GPU, a local server, or a cloud provider.</p>
+          <div class="cta">
+            <a class="btn btn-primary" href="https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai">Install for VS Code</a>
+            <a class="btn btn-ghost" href="https://github.com/Laudarisd/vectra">View on GitHub</a>
+          </div>
+          <ul class="facts">
+            <li>macOS, Windows, Linux</li>
+            <li>VS Code 1.90+</li>
+            <li>GGUF · Ollama · OpenAI-compatible · cloud</li>
+          </ul>
+        </div>
+
+        <figure class="demo">
+          <div class="panel" id="demoPanel" data-mode="agent" data-permission="ask" data-approved="false">
+            <div class="panel-head">
+              <img src="vectra_web/logo.png" alt="" width="22" height="22">
+              <strong>Vectra</strong>
+              <span class="panel-model">Local · Qwen3-4B</span>
+            </div>
+            <div class="panel-tabs" role="group" aria-label="Mode">
+              <button type="button" class="tab is-active" data-mode="agent" aria-pressed="true">Agent</button>
+              <button type="button" class="tab" data-mode="ask" aria-pressed="false">Ask</button>
+              <button type="button" class="tab" data-mode="selection" aria-pressed="false">Check Selection</button>
+            </div>
+            <div class="panel-body">
+              <p class="bubble">Add input validation to the signup form and run the tests.</p>
+              <ol class="steps">
+                <li><span class="dot done"></span>Read <code>src/signup.ts</code></li>
+                <li><span class="dot done"></span>Edited <code>src/signup.ts</code> <span class="diff"><b>+18</b> <s>−3</s></span><span class="auto-tag">applied automatically</span><span class="ask-tag">accepted by you</span></li>
+                <li class="step-command">
+                  <span class="dot pending"></span>
+                  <span class="command-pending">Wants to run <code>npm test</code></span>
+                  <span class="command-done">Ran <code>npm test</code> · tests passed</span>
+                </li>
+              </ol>
+              <div class="approval" role="group" aria-label="Command approval">
+                <p>Vectra wants to run a command:</p>
+                <code>npm test</code>
+                <div class="approval-actions">
+                  <button type="button" class="mini primary" id="demoApprove">Run command</button>
+                  <button type="button" class="mini" id="demoReset">Cancel</button>
+                </div>
+              </div>
+            </div>
+            <div class="panel-composer">
+              <div class="fake-input" id="demoPlaceholder">Tell Vectra what to build, edit, create, delete, run, or test…</div>
+              <div class="composer-row">
+                <span class="chip">+ File</span>
+                <span class="chip">New Chat</span>
+                <span class="chip">History</span>
+                <button type="button" class="chip chip-permission" id="demoPermission" aria-pressed="false">Ask me <span aria-hidden="true">⌄</span></button>
+                <span class="chip chip-send">Send</span>
+              </div>
+            </div>
+          </div>
+          <figcaption>Illustration of the Vectra sidebar. Click <strong>Ask me</strong> to switch permission modes.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="wrap">
+        <p class="eyebrow">What it does</p>
+        <h2>An agent, not only a chatbot.</h2>
+        <p class="section-lede">Vectra keeps going until the task is done, cancelled, or genuinely blocked. It picks tools, checks its own results, and looks for more evidence when one answer is not enough.</p>
+        <div class="grid-3">
+          <article class="card">
+            <h3>Understands your repository</h3>
+            <p>Reads and searches files across the workspace, inspects VS Code diagnostics, and explains code and errors in context.</p>
+          </article>
+          <article class="card">
+            <h3>Edits you can review</h3>
+            <p>Creates, updates, renames and organises files as proposals with a diff. Accept them one by one or all at once.</p>
+          </article>
+          <article class="card">
+            <h3>Runs and tests its work</h3>
+            <p>Runs builds, scripts, tests and terminal commands, then reads the output and fixes what failed.</p>
+          </article>
+          <article class="card">
+            <h3>Specialised roles</h3>
+            <p>Planner, researcher, coder, tester, reviewer, security and documentation agents take focused parts of a larger task.</p>
+          </article>
+          <article class="card">
+            <h3>Documents and images</h3>
+            <p>Reads PDF, DOCX, PPTX, XLSX, RTF, Markdown, code and images, with OCR and vision models for scans and screenshots.</p>
+          </article>
+          <article class="card">
+            <h3>Live research and file output</h3>
+            <p>Searches current web sources and papers, and generates PDF, DOCX, Markdown, JSON, CSV, HTML and source files.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-shots" id="screenshots">
+      <div class="wrap">
+        <p class="eyebrow">In the editor</p>
+        <h2>What it looks like in VS Code.</h2>
+        <div class="shots">
+          <figure class="shot shot-tall">
+            <img src="vectra_web/vectra-chat.png" alt="A conversation with Vectra in the VS Code sidebar, running a local Qwen3 4B model" width="1032" height="1072" loading="lazy">
+            <figcaption>Chat with a local model. Every answer keeps its work log.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="vectra_web/vectra-local-models.png" alt="The Local Model picker listing five GGUF models found on the computer, with the best available one marked" width="1206" height="766" loading="lazy">
+            <figcaption>Vectra finds the models already on your computer and marks the best one.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="vectra_web/vectra-download-model.png" alt="The Download Model picker recommending Phi 3.5 Mini Instruct for a computer with 16 GB of RAM" width="1216" height="760" loading="lazy">
+            <figcaption>No model yet? It recommends one that fits your memory.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="models">
+      <div class="wrap">
+        <p class="eyebrow">Models</p>
+        <h2>Choose where the model runs.</h2>
+        <p class="section-lede">Select <strong>Local Model</strong> and Vectra looks for GGUF files, Ollama models and local servers already running on your computer. Switch providers at any time.</p>
+        <div class="modes">
+          <div class="mode-row">
+            <h3>Local GGUF</h3>
+            <p>Vectra loads and manages the model through llama.cpp on CPU, GPU, or a hybrid of both.</p>
+            <span class="tag tag-local">On your machine</span>
+          </div>
+          <div class="mode-row">
+            <h3>Ollama</h3>
+            <p>Use the models you already manage with a running Ollama installation.</p>
+            <span class="tag tag-local">On your machine</span>
+          </div>
+          <div class="mode-row">
+            <h3>Local API</h3>
+            <p>LM Studio, LocalAI, vLLM, Jan, or any server with an OpenAI-compatible endpoint.</p>
+            <span class="tag tag-local">Your server</span>
+          </div>
+          <div class="mode-row">
+            <h3>ChatGPT sign-in</h3>
+            <p>Use an eligible ChatGPT plan in the extension without an API key.</p>
+            <span class="tag">Cloud</span>
+          </div>
+          <div class="mode-row">
+            <h3>Cloud API</h3>
+            <p>OpenAI, Anthropic, or Gemini with your own provider API key.</p>
+            <span class="tag">Cloud</span>
+          </div>
+        </div>
+        <p class="note">A quantised 3B–4B instruction model is a practical starting point. Vectra recommends a model size that fits your computer's memory.</p>
+      </div>
+    </section>
+
+    <section class="section" id="permissions">
+      <div class="wrap split">
+        <div>
+          <p class="eyebrow">Permissions</p>
+          <h2>You decide how much it does alone.</h2>
+          <p class="section-lede">The permission picker sits beside History in the chat composer. The choice is saved per workspace, so one project's setting never carries into another.</p>
+        </div>
+        <div class="duo">
+          <article class="card">
+            <h3>Ask me</h3>
+            <p>The default. Vectra pauses for your approval before plans, file changes, terminal commands and folder operations.</p>
+          </article>
+          <article class="card card-accent">
+            <h3>Full permission</h3>
+            <p>Vectra approves its own plans, applies edits and runs commands without asking again. Workspace trust and sensitive-path protection still apply.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="products">
+      <div class="wrap">
+        <p class="eyebrow">Products</p>
+        <h2>Two ways to use Vectra.</h2>
+        <div class="grid-2">
+          <article class="product">
+            <h3>Vectra AI for VS Code</h3>
+            <p>Repository-aware coding, reviewed edits, terminal tasks and local development, inside the editor.</p>
+            <ol class="howto">
+              <li>Open <strong>Extensions</strong> and search for <strong>Vectra AI</strong>.</li>
+              <li>Confirm the publisher is <strong>laudarisd</strong>, then install.</li>
+              <li>Open the Vectra sidebar, select <strong>Local Model</strong>, and start chatting.</li>
+            </ol>
+            <div class="code">
+              <pre><code>code --install-extension laudarisd.vectra-ai</code></pre>
+              <button type="button" class="copy" data-copy="code --install-extension laudarisd.vectra-ai">Copy</button>
+            </div>
+            <a class="more" href="https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai">Open in the Marketplace →</a>
+          </article>
+          <article class="product">
+            <h3>Vectra Web</h3>
+            <p>General chat, research, attachments, OCR and document generation in the browser, with a preview viewer for what it creates.</p>
+            <ol class="howto">
+              <li>Install Node.js 22.13 or newer.</li>
+              <li>Clone the repository and start the app.</li>
+              <li>Open the printed localhost address and pick a model in Settings.</li>
+            </ol>
+            <div class="code">
+              <pre><code>git clone https://github.com/Laudarisd/vectra.git
+cd vectra/apps/web
+npm install
+npm start</code></pre>
+              <button type="button" class="copy" data-copy="git clone https://github.com/Laudarisd/vectra.git&#10;cd vectra/apps/web&#10;npm install&#10;npm start">Copy</button>
+            </div>
+            <a class="more" href="https://github.com/Laudarisd/vectra/tree/main/apps/web">Read the web guide →</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="privacy">
+      <div class="wrap">
+        <p class="eyebrow">Privacy</p>
+        <h2>Your work stays on your computer.</h2>
+        <ul class="plain">
+          <li><strong>Local means local.</strong> With a local provider, your prompts and files do not leave your computer.</li>
+          <li><strong>Remote only when you choose it.</strong> A cloud provider receives only the requests you send through it.</li>
+          <li><strong>History is stored locally.</strong> Vectra Web keeps chat history in a local SQLite database.</li>
+          <li><strong>Keys are kept out of chats.</strong> API credentials go into the product's protected credential store, not conversation history.</li>
+        </ul>
+        <p class="note">Details are in the <a href="https://github.com/Laudarisd/vectra/blob/main/apps/vscode-extension/PRIVACY.md">privacy policy</a> and <a href="https://github.com/Laudarisd/vectra/blob/main/apps/vscode-extension/SECURITY.md">security notes</a>.</p>
+      </div>
+    </section>
+
+    <section class="closing">
+      <div class="wrap closing-inner">
+        <img src="vectra_web/logo.png" alt="" width="64" height="64">
+        <h2>Try Vectra in your editor.</h2>
+        <div class="cta">
+          <a class="btn btn-primary" href="https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai">Install for VS Code</a>
+          <a class="btn btn-ghost" href="https://github.com/Laudarisd/vectra/blob/main/apps/vscode-extension/CHANGELOG.md">See what's new</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <p>Created by <a href="https://github.com/Laudarisd">Laudari Sudip</a>. Vectra is proprietary software; see the <a href="https://github.com/Laudarisd/vectra/blob/main/LICENSE">license</a>.</p>
+      <p class="footer-links">
+        <a href="https://github.com/Laudarisd/vectra">GitHub</a>
+        <a href="https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai">Marketplace</a>
+        <a href="https://github.com/Laudarisd/vectra/blob/main/apps/vscode-extension/CHANGELOG.md">Changelog</a>
+      </p>
+    </div>
+  </footer>
+
+  <script src="vectra_web/site.js" defer></script>
+</body>
+</html>

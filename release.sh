@@ -14,8 +14,8 @@
 # the next patch number instead.
 set -euo pipefail
 
-VERSION="1.2.8"
-MESSAGE="[feat] permission feature is added, and some bugs are fixed."
+VERSION="1.2.9"
+MESSAGE="docs: new screenshots and landing page"
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 EXT="$ROOT/apps/vscode-extension"

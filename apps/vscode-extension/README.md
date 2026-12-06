@@ -22,9 +22,11 @@ Use a GGUF model directly through llama.cpp, connect a running local API, use Ol
 
 > Published on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai) as **Vectra AI** (`laudarisd.vectra-ai`).
 
-Current extension release: **1.2.8**.
+Current extension release: **1.2.9**.
 
-![Vectra AI with a local Qwen3 4B model](https://raw.githubusercontent.com/Laudarisd/vectra/main/docs/assets/vectra-local-model.png)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Laudarisd/vectra/main/docs/assets/vectra-chat.png" alt="A chat with Vectra AI in the VS Code sidebar, running a local Qwen3 4B model" width="520">
+</p>
 
 ## What it can do
 
@@ -88,6 +90,12 @@ Local GGUF inference supports:
 
 Vectra searches common model folders, Hugging Face caches, mounted storage, application model directories, and previously selected locations. It also detects Ollama models and running local inference servers.
 
+![Vectra listing detected local GGUF models with the best available one marked](https://raw.githubusercontent.com/Laudarisd/vectra/main/docs/assets/vectra-local-models.png)
+
+If no model is installed, **Download** suggests one sized for your computer's memory:
+
+![Vectra recommending a model that fits a 16 GB computer](https://raw.githubusercontent.com/Laudarisd/vectra/main/docs/assets/vectra-download-model.png)
+
 A quantized instruction-tuned 3B–4B model is a practical starting point. Larger models often improve reasoning but require more RAM or VRAM.
 
 ## Connect a local API
@@ -129,6 +137,12 @@ The projector must match the model family and release. An unrelated projector ca
 
 - File modifications are presented as reviewed changes.
 - Commands and tests require approval before execution.
+- The permission picker beside **History** switches a workspace between **Ask me** (the default) and **Full permission**, which applies edits and runs commands without asking again.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Laudarisd/vectra/main/docs/assets/vectra-sidebar.png" alt="The Vectra sidebar with the Full permission mode selected in the composer" width="420">
+</p>
+
 - Sensitive files are excluded by default.
 - Common generated and dependency directories are excluded from repository search.
 - Local prompts remain on your computer while a local provider is active.

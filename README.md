@@ -12,7 +12,7 @@
   <a href="./apps/vscode-extension"><img src="https://img.shields.io/badge/VS_Code-Extension-007ACC?logo=visualstudiocode" alt="VS Code extension"></a>
   <a href="./apps/web"><img src="https://img.shields.io/badge/Web-Local_AI_Workspace-4f46e5" alt="Vectra Web"></a>
   <a href="https://github.com/ggml-org/llama.cpp"><img src="https://img.shields.io/badge/Models-CPU%20%7C%20GPU%20%7C%20Cloud-2ea44f" alt="CPU, GPU, and cloud model support"></a>
-  <a href="./apps/vscode-extension/CHANGELOG.md"><img src="https://img.shields.io/badge/extension-1.2.8-blue" alt="Extension version 1.2.8"></a>
+  <a href="./apps/vscode-extension/CHANGELOG.md"><img src="https://img.shields.io/badge/extension-1.2.9-blue" alt="Extension version 1.2.9"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Proprietary-orange" alt="Proprietary license"></a>
 </p>
 
@@ -22,7 +22,9 @@ Your local model, prompts, files, and chat history remain on your computer unles
 
 > The VS Code extension is published as **Vectra AI** (`laudarisd.vectra-ai`). It is the upgraded and actively maintained successor to the original Vectra extension.
 
-![Vectra running a local Qwen3 4B model](docs/assets/vectra-local-model.png)
+<p align="center">
+  <img src="docs/assets/vectra-chat.png" alt="A chat with Vectra in the VS Code sidebar, running a local Qwen3 4B model" width="520">
+</p>
 
 ## What Vectra does
 
@@ -45,6 +47,10 @@ Your local model, prompts, files, and chat history remain on your computer unles
 ## Local model discovery
 
 Choose **Local Model** in the extension or **Auto-detect models on this PC** in Vectra Web. Vectra performs one bounded discovery pass across three sources:
+
+| Models found on your computer | Recommended downloads for your memory |
+| --- | --- |
+| ![Vectra listing detected local GGUF models with the best available one marked](docs/assets/vectra-local-models.png) | ![Vectra recommending a model that fits a 16 GB computer](docs/assets/vectra-download-model.png) |
 
 1. **GGUF files** in common model folders, mounted storage, user-selected directories, and supported environment-variable paths.
 2. **Ollama models** reported by the local API, the `ollama` CLI, or the on-disk manifest index.
@@ -208,7 +214,7 @@ Architecture details are in [ARCHITECTURE.md](apps/vscode-extension/ARCHITECTURE
 - Local prompts and files stay on your computer when using a local provider.
 - Remote providers receive only the requests you send through that provider.
 - Vectra Web stores chat history locally in SQLite.
-- Workspace edits remain reviewable, and command execution requires approval.
+- Workspace edits remain reviewable, and command execution requires approval unless you switch the workspace to **Full permission**.
 - API credentials are stored using the product's local credential/session mechanism rather than conversation history.
 
 See [PRIVACY.md](apps/vscode-extension/PRIVACY.md) and [SECURITY.md](apps/vscode-extension/SECURITY.md) for details.

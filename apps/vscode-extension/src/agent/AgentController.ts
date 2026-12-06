@@ -1,7 +1,7 @@
 // Beginner guide: Handles a ge nt co nt ro ll er responsibilities for Vectra.
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
-import { AgentAction, AgentMode, AgentRunRequest, AgentRunResult, Attachment, ChatMessage, EditProposal, Plan, SubagentEvent, TextProvider, TodoItem, ToolActivity, WorkspaceContext } from '../types';
+import { AgentAction, AgentMode, AgentRunRequest, AgentRunResult, Attachment, ChatMessage, EditProposal, PermissionMode, Plan, SubagentEvent, TextProvider, TodoItem, ToolActivity, WorkspaceContext } from '../types';
 import { ProviderManager } from '../providers/ProviderManager';
 import { AgentConfiguration, getConfig } from '../utils/config';
 import { truncateMiddle, estimateContextCharBudget, safeJson } from '../utils/text';
@@ -30,6 +30,7 @@ const MAX_DELEGATIONS_PER_RUN = 3;
 interface RunLoopOptions {
   task: string;
   mode: AgentMode;
+  permissionMode: PermissionMode;
   history: ChatMessage[];
   workspaceContext: WorkspaceContext;
   observations: string[];
@@ -145,6 +146,7 @@ export class AgentController {
       const message = await this.runDeepAgent({
         task: effectiveTask,
         mode: effectiveMode,
+        permissionMode: request.permissionMode ?? config.permissionMode,
         history: request.history,
         workspaceContext,
         observations: [],
@@ -172,6 +174,7 @@ export class AgentController {
     const message = await this.runLoop({
       task: effectiveTask,
       mode: effectiveMode,
+      permissionMode: request.permissionMode ?? config.permissionMode,
       history: request.history,
       workspaceContext,
       observations: [],
@@ -236,6 +239,7 @@ export class AgentController {
     });
     const executionContext = {
       mode: opts.mode,
+      permissionMode: opts.permissionMode,
       mediaAttachments: opts.mediaAttachments,
       signal: opts.signal,
       subagent: false
@@ -401,8 +405,14 @@ export class AgentController {
           `Complete the requested workspace change safely: ${truncateMiddle(opts.task, 180)}`
         );
         opts.onPlanChanged?.(fallbackPlan);
-        opts.onProgress?.('Waiting for you to approve the plan…');
-        const decision = await this.plans.waitForDecision(fallbackPlan.id, opts.signal);
+        let decision: 'approved' | 'rejected' = 'approved';
+        if (opts.permissionMode === 'full') {
+          // Full permission: the fallback plan must not stall on a human gate.
+          this.plans.approve();
+        } else {
+          opts.onProgress?.('Waiting for you to approve the plan…');
+          decision = await this.plans.waitForDecision(fallbackPlan.id, opts.signal);
+        }
         if (decision !== 'approved') {
           return 'I did not make any workspace changes because the fallback plan was rejected.';
         }
@@ -456,6 +466,10 @@ export class AgentController {
           'Recovered from agent scratch space: the model wrote this file internally instead of proposing it to the real workspace.'
         );
         opts.proposalIds.add(proposal.id);
+        if (opts.permissionMode === 'full') {
+          await this.patches.accept(proposal.id);
+          opts.workspaceMutations.push(`changed ${proposal.path}`);
+        }
         rescued++;
       } catch {
         // Outside the workspace, sensitive, or otherwise unproposable — skip it.
@@ -507,7 +521,7 @@ export class AgentController {
       opts.onProgress?.("Snoopin' 'round the whole workspace, first peek!…");
       const preload = await this.toolRegistry.execute(
         { type: 'workspace_summary' },
-        { mode: opts.mode, mediaAttachments: opts.mediaAttachments, signal: opts.signal, subagent: opts.subagent }
+        { mode: opts.mode, permissionMode: opts.permissionMode, mediaAttachments: opts.mediaAttachments, signal: opts.signal, subagent: opts.subagent }
       );
       observations.push(preload.observation);
     }
@@ -624,6 +638,7 @@ export class AgentController {
           const summary = await this.runLoop({
             task: buildSubagentTask(action.task),
             mode: 'agent',
+            permissionMode: 'ask',
             history: [],
             workspaceContext: opts.workspaceContext,
             observations: [],
@@ -649,6 +664,7 @@ export class AgentController {
         opts.onProgress?.(this.toolRegistry.describe(action));
         const result = await this.toolRegistry.execute(action, {
           mode: opts.mode,
+          permissionMode: opts.permissionMode,
           mediaAttachments: opts.mediaAttachments,
           signal: opts.signal,
           subagent: opts.subagent

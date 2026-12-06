@@ -33,14 +33,14 @@
     messages: [], history: [], proposals: [], todos: [], plan: null, attachments: [], busy: false,
     provider: 'llamaCpp', model: '', localModelName: '', localModelRunning: false,
     visionEnabled: false, hasKey: true, chatgptConnected: false, chatgptAccount: '', isLocal: true, workspaceTrusted: true,
-    deviceMode: 'auto', gpuInfo: '', theme: 'auto'
+    deviceMode: 'auto', permissionMode: 'ask', gpuInfo: '', theme: 'auto'
   };
 
   const $ = (id) => document.getElementById(id);
   const els = {
     messages: $('messages'), history: $('chatHistory'), historyPanel: $('historyPanel'), attachments: $('attachments'),
     prompt: $('prompt'), send: $('sendButton'), stop: $('stopButton'), attach: $('attachButton'),
-    clear: $('clearButton'), historyToggle: $('historyButton'), cloud: $('cloudConnectionButton'), api: $('apiKeyButton'), local: $('localModelButton'), test: $('testButton'),
+    clear: $('clearButton'), historyToggle: $('historyButton'), permission: $('permissionButton'), cloud: $('cloudConnectionButton'), api: $('apiKeyButton'), local: $('localModelButton'), test: $('testButton'),
     download: $('downloadModelButton'),
     settings: $('settingsButton'), dialog: $('settingsDialog'), runtime: $('runtimeInfo'),
     capability: $('capabilityInfo'), advanced: $('advancedSettingsButton'), support: $('supportButton'),
@@ -61,6 +61,7 @@
     vscode.postMessage({ type: 'clearChat' });
   });
   els.historyToggle.addEventListener('click', () => setHistoryOpen(els.historyPanel.classList.contains('hidden')));
+  els.permission.addEventListener('click', () => vscode.postMessage({ type: 'selectPermissionMode' }));
   els.api.addEventListener('click', () => vscode.postMessage({ type: 'setApiKey' }));
   els.cloud.addEventListener('click', () => vscode.postMessage({ type: 'selectCloudConnection' }));
   els.local.addEventListener('click', () => vscode.postMessage({ type: 'selectLocalModel' }));
@@ -307,6 +308,7 @@
 
   function renderAll() {
     renderModes();
+    renderPermissionMode();
     renderConnections();
     renderHistory();
     renderMessages();
@@ -314,6 +316,16 @@
     renderComposer();
     renderSettings();
     updatePlaceholder();
+  }
+
+  function renderPermissionMode() {
+    const full = state.permissionMode === 'full';
+    els.permission.innerHTML = `${full ? 'Full permission' : 'Ask me'} <span aria-hidden="true">⌄</span>`;
+    els.permission.classList.toggle('full-permission', full);
+    els.permission.disabled = state.busy;
+    els.permission.title = full
+      ? 'Full permission: edits and terminal commands run automatically for this workspace'
+      : 'Ask me: approve plans, file changes, commands, and path operations';
   }
 
   function renderModes() {

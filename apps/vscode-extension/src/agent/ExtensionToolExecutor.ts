@@ -1,5 +1,5 @@
 // Beginner guide: Handles e xt en si on to ol ex ec ut or responsibilities for Vectra.
-import { AgentAction, AgentMode, Attachment, TodoItem } from '../types';
+import { AgentAction, AgentMode, Attachment, PermissionMode, TodoItem } from '../types';
 import { CommandRunner } from '../workspace/CommandRunner';
 import { GitTools } from '../workspace/GitTools';
 import { EditProposalManager } from '../workspace/EditProposalManager';
@@ -18,6 +18,7 @@ interface ToolExecutionContext {
   signal?: AbortSignal;
   /** True while executing on behalf of a delegate_task sub-agent — hard-restricts to read-only tools. */
   subagent?: boolean;
+  permissionMode?: PermissionMode;
 }
 
 export interface ToolExecutionResult {
@@ -63,7 +64,16 @@ export class ExtensionToolExecutor {
   async execute(action: AgentAction, context: ToolExecutionContext): Promise<ToolExecutionResult> {
     if (context.signal?.aborted) throw new Error('Request cancelled.');
     try {
-      return await this.router.execute(action, context);
+      const result = await this.router.execute(action, context);
+      if (context.permissionMode === 'full' && result.proposalIds.length) {
+        for (const id of result.proposalIds) await this.patches.accept(id);
+        return {
+          ...result,
+          observation: `${result.observation}\nFULL PERMISSION: applied this reviewed change to the workspace automatically.`,
+          effect: 'workspace'
+        };
+      }
+      return result;
     } catch (error) {
       return this.result(action, `ERROR: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -130,9 +140,12 @@ export class ExtensionToolExecutor {
       if (context.mode !== 'agent') return this.denied(action, 'This mode is read-only.');
       const steps = validateStringArray(action.steps, 'propose_plan steps', 20);
       const plan = this.plans.propose(steps, action.reason);
+      if (context.permissionMode === 'full') this.plans.approve();
       return this.result(
         action,
-        `Proposed a ${plan.steps.length}-step plan for user review. Do not write or run anything until it is approved.`
+        context.permissionMode === 'full'
+          ? `Created and automatically approved a ${plan.steps.length}-step plan under Full permission.`
+          : `Proposed a ${plan.steps.length}-step plan for user review. Do not write or run anything until it is approved.`
       );
     }
 
@@ -265,14 +278,14 @@ export class ExtensionToolExecutor {
         return this.denied(action, 'Pending file proposals must be accepted or rejected before changing workspace paths.');
       }
       const output = action.type === 'create_directory'
-        ? await this.pathOperations.createDirectory(action.path, action.reason, context.signal)
+        ? await this.pathOperations.createDirectory(action.path, action.reason, context.signal, context.permissionMode === 'full')
         : action.type === 'rename_path'
-          ? await this.pathOperations.rename(action.path, action.destinationPath, action.reason, context.signal)
+          ? await this.pathOperations.rename(action.path, action.destinationPath, action.reason, context.signal, context.permissionMode === 'full')
           : action.type === 'move_path'
-            ? await this.pathOperations.move(action.path, action.destinationPath, action.reason, context.signal)
+            ? await this.pathOperations.move(action.path, action.destinationPath, action.reason, context.signal, context.permissionMode === 'full')
             : action.type === 'copy_path'
-              ? await this.pathOperations.copy(action.path, action.destinationPath, action.reason, context.signal)
-              : await this.pathOperations.deleteDirectory(action.path, action.recursive === true, action.reason, context.signal);
+              ? await this.pathOperations.copy(action.path, action.destinationPath, action.reason, context.signal, context.permissionMode === 'full')
+              : await this.pathOperations.deleteDirectory(action.path, action.recursive === true, action.reason, context.signal, context.permissionMode === 'full');
       return this.result(action, output, [], 'workspace');
     }
 
@@ -282,18 +295,18 @@ export class ExtensionToolExecutor {
         return this.denied(action, 'Pending proposals must be accepted or rejected before execution.');
       }
       if (action.type === 'run_file') {
-        return this.result(action, await this.commands.runFile(action.path, action.args ?? [], action.timeoutMs, action.reason, context.signal));
+        return this.result(action, await this.commands.runFile(action.path, action.args ?? [], action.timeoutMs, action.reason, context.signal, context.permissionMode === 'full'));
       }
       if (action.type === 'run_project') {
-        return this.result(action, await this.commands.runProject(action.path ?? '', action.timeoutMs, action.reason, context.signal));
+        return this.result(action, await this.commands.runProject(action.path ?? '', action.timeoutMs, action.reason, context.signal, context.permissionMode === 'full'));
       }
       if (action.type === 'run_tests') {
         const output = action.command
-          ? await this.commands.run(action.command, action.cwd, action.timeoutMs, action.reason, 'tests', context.signal)
-          : await this.commands.runTestsAuto(action.cwd ?? '', action.timeoutMs, action.reason, context.signal);
+          ? await this.commands.run(action.command, action.cwd, action.timeoutMs, action.reason, 'tests', context.signal, context.permissionMode === 'full')
+          : await this.commands.runTestsAuto(action.cwd ?? '', action.timeoutMs, action.reason, context.signal, context.permissionMode === 'full');
         return this.result(action, output);
       }
-      return this.result(action, await this.commands.run(action.command, action.cwd, action.timeoutMs, action.reason, 'command', context.signal));
+      return this.result(action, await this.commands.run(action.command, action.cwd, action.timeoutMs, action.reason, 'command', context.signal, context.permissionMode === 'full'));
     }
 
     return this.result(action, await this.workspace.execute(action));

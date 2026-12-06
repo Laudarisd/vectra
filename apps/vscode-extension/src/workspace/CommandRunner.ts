@@ -9,14 +9,16 @@ import { resolveWorkspacePath } from '../utils/path';
 export class CommandRunner implements vscode.Disposable {
   private readonly output = vscode.window.createOutputChannel('Vectra · Commands');
 
-  async run(command: string, cwdInput = '', timeoutMs = 120_000, reason = '', kind: 'command' | 'tests' | 'file' | 'project' = 'command', signal?: AbortSignal): Promise<string> {
+  async run(command: string, cwdInput = '', timeoutMs = 120_000, reason = '', kind: 'command' | 'tests' | 'file' | 'project' = 'command', signal?: AbortSignal, autoApprove = false): Promise<string> {
     if (!vscode.workspace.isTrusted) throw new Error('Trust the workspace before Vectra can run commands.');
     if (!command.trim()) throw new Error('Command is empty.');
     const cwd = this.resolveCwd(cwdInput);
     const action = kind === 'tests' ? 'Run tests' : kind === 'file' ? 'Run file' : kind === 'project' ? 'Run project' : 'Run command';
     const detail = `${reason ? `${reason}\n\n` : ''}${command}\n\nWorking directory: ${cwd}`;
-    const choice = await vscode.window.showWarningMessage(`Vectra wants to ${action.toLowerCase()}:`, { modal: true, detail }, action, 'Cancel');
-    if (choice !== action) return 'DENIED BY USER: command was not run.';
+    if (!autoApprove) {
+      const choice = await vscode.window.showWarningMessage(`Vectra wants to ${action.toLowerCase()}:`, { modal: true, detail }, action, 'Cancel');
+      if (choice !== action) return 'DENIED BY USER: command was not run.';
+    }
     if (signal?.aborted) throw new Error('Request cancelled.');
     const limit = Math.min(Math.max(Number(timeoutMs) || 120_000, 1_000), 15 * 60_000);
     this.output.show(true);
@@ -29,27 +31,27 @@ export class CommandRunner implements vscode.Disposable {
     return `COMMAND ${JSON.stringify(command)}\nCWD ${cwd}\nEXIT ${result.exitCode}${result.timedOut ? ' (TIMEOUT)' : ''}\n${clipped || '(no output)'}`;
   }
 
-  async runFile(pathInput: string, args: string[] = [], timeoutMs = 120_000, reason = '', signal?: AbortSignal): Promise<string> {
+  async runFile(pathInput: string, args: string[] = [], timeoutMs = 120_000, reason = '', signal?: AbortSignal, autoApprove = false): Promise<string> {
     const resolved = resolveWorkspacePath(pathInput);
     const stat = await vscode.workspace.fs.stat(resolved.uri);
     if (!(stat.type & vscode.FileType.File)) throw new Error(`${pathInput} is not a file.`);
     const command = this.commandForFile(resolved.uri.fsPath, args);
     const cwdRel = path.posix.dirname(resolved.relativePath.replace(/\\/g, '/'));
-    return this.run(command, cwdRel === '.' ? '' : cwdRel, timeoutMs, reason || `Run ${resolved.relativePath}`, 'file', signal);
+    return this.run(command, cwdRel === '.' ? '' : cwdRel, timeoutMs, reason || `Run ${resolved.relativePath}`, 'file', signal, autoApprove);
   }
 
-  async runProject(pathInput = '', timeoutMs = 180_000, reason = '', signal?: AbortSignal): Promise<string> {
+  async runProject(pathInput = '', timeoutMs = 180_000, reason = '', signal?: AbortSignal, autoApprove = false): Promise<string> {
     const cwd = this.resolveCwd(pathInput);
     const detection = await detectProject(cwd);
     if (!detection.runCommand) throw new Error(`Vectra could not determine how to run this project. Detected: ${detection.kind}. Use run_command with the project's documented command.`);
-    return this.run(detection.runCommand, pathInput, timeoutMs, reason || `Run detected ${detection.kind} project`, 'project', signal);
+    return this.run(detection.runCommand, pathInput, timeoutMs, reason || `Run detected ${detection.kind} project`, 'project', signal, autoApprove);
   }
 
-  async runTestsAuto(cwdInput = '', timeoutMs = 180_000, reason = '', signal?: AbortSignal): Promise<string> {
+  async runTestsAuto(cwdInput = '', timeoutMs = 180_000, reason = '', signal?: AbortSignal, autoApprove = false): Promise<string> {
     const cwd = this.resolveCwd(cwdInput);
     const detection = await detectProject(cwd);
     if (!detection.testCommand) throw new Error(`Vectra could not determine a test command for this ${detection.kind} project. Provide run_tests.command explicitly.`);
-    return this.run(detection.testCommand, cwdInput, timeoutMs, reason || `Run detected ${detection.kind} tests`, 'tests', signal);
+    return this.run(detection.testCommand, cwdInput, timeoutMs, reason || `Run detected ${detection.kind} tests`, 'tests', signal, autoApprove);
   }
 
   dispose(): void { this.output.dispose(); }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.7
+
+- Added a permission picker next to **History** in the chat composer with two modes: **Ask me** (the default) and **Full permission**.
+- **Ask me** keeps the existing behavior: Vectra pauses for your approval before plans, file changes, terminal commands, and folder operations.
+- **Full permission** lets Agent mode approve its own plans, apply file edits, and run commands and folder operations without asking again. Commands can affect files outside the workspace, so the button is highlighted while this mode is on.
+- The choice is saved per workspace as `vectra.permissionMode`, so Full permission in one project does not carry over to others.
+- Workspace trust, sensitive-path protection, and read-only sub-agents apply in both modes.
+
 ## 1.2.6
 
 - Combined ChatGPT and Claude into one compact **Cloud AI** button with a provider chooser, while preserving both existing connection flows.

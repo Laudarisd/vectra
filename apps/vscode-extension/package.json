@@ -2,7 +2,7 @@
   "name": "vectra-ai",
   "displayName": "Vectra AI",
   "description": "A fast AI coding agent for VS Code with local CPU/GPU and cloud model support. Understand your repo, review edits, and run approved commands.",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "publisher": "laudarisd",
   "license": "SEE LICENSE IN LICENSE.txt",
   "engines": {
@@ -157,6 +157,19 @@
     "configuration": {
       "title": "Vectra",
       "properties": {
+        "vectra.permissionMode": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "full"
+          ],
+          "enumDescriptions": [
+            "Pause for approval before plans, file changes, commands, and direct workspace path operations.",
+            "Automatically approve supported agent actions for this workspace, including terminal commands that may affect files outside it. Workspace trust is still required."
+          ],
+          "default": "ask",
+          "description": "How Vectra Agent mode handles workspace-changing action approvals."
+        },
         "vectra.provider": {
           "type": "string",
           "enum": [

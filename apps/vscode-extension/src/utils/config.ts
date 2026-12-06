@@ -1,7 +1,7 @@
 // Beginner guide: Handles c on fi g responsibilities for Vectra.
 import * as vscode from 'vscode';
 import * as path from 'node:path';
-import { ProviderId } from '../types';
+import { PermissionMode, ProviderId } from '../types';
 
 const SECTION = 'vectra';
 
@@ -10,6 +10,7 @@ export type ThemeMode = 'auto' | 'grayWhite';
 export type AgentHarness = 'deepagents' | 'vectra';
 
 export interface AgentConfiguration {
+  permissionMode: PermissionMode;
   provider: ProviderId;
   model: string;
   agentHarness: AgentHarness;
@@ -56,6 +57,7 @@ export interface AgentConfiguration {
 export function getConfig(): AgentConfiguration {
   const c = vscode.workspace.getConfiguration(SECTION);
   return {
+    permissionMode: c.get<PermissionMode>('permissionMode', 'ask'),
     provider: c.get<ProviderId>('provider', 'llamaCpp'),
     model: c.get<string>('model', '').trim(),
     agentHarness: c.get<AgentHarness>('agentHarness', 'deepagents'),
@@ -100,6 +102,15 @@ export function getConfig(): AgentConfiguration {
 
 export async function updateProvider(value: ProviderId): Promise<void> {
   await vscode.workspace.getConfiguration(SECTION).update('provider', value, vscode.ConfigurationTarget.Global);
+}
+export async function updatePermissionMode(value: PermissionMode): Promise<void> {
+  // Keep elevated permission scoped to this workspace instead of silently
+  // carrying it into unrelated projects.
+  // With no folder open there is no workspace settings file to write to.
+  const target = vscode.workspace.workspaceFolders?.length
+    ? vscode.ConfigurationTarget.Workspace
+    : vscode.ConfigurationTarget.Global;
+  await vscode.workspace.getConfiguration(SECTION).update('permissionMode', value, target);
 }
 export async function updateDeviceMode(value: DeviceMode): Promise<void> {
   await vscode.workspace.getConfiguration(SECTION).update('deviceMode', value, vscode.ConfigurationTarget.Global);

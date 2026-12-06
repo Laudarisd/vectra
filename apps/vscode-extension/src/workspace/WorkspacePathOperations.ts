@@ -6,43 +6,43 @@ import { isSensitiveAgentPath, normalizeAgentPath, resolveWorkspacePath } from '
 
 /** Confirmed workspace-bound operations for files and directories. */
 export class WorkspacePathOperations {
-  async createDirectory(pathInput: string, reason = '', signal?: AbortSignal): Promise<string> {
+  async createDirectory(pathInput: string, reason = '', signal?: AbortSignal, autoApprove = false): Promise<string> {
     this.assertAllowed(pathInput);
     const target = resolveWorkspacePath(pathInput);
     assertNotWorkspaceRoot(target);
     if (await exists(target.uri)) throw new Error(`Path already exists: ${target.relativePath}`);
-    await this.confirm('Create directory', target.relativePath, reason, signal);
+    await this.confirm('Create directory', target.relativePath, reason, signal, 'Create directory', autoApprove);
     await vscode.workspace.fs.createDirectory(target.uri);
     return `Created directory ${target.relativePath}.`;
   }
 
-  async rename(sourceInput: string, destinationInput: string, reason = '', signal?: AbortSignal): Promise<string> {
+  async rename(sourceInput: string, destinationInput: string, reason = '', signal?: AbortSignal, autoApprove = false): Promise<string> {
     const { source, destination } = await this.resolvePair(sourceInput, destinationInput);
     if (parentPath(source.relativePath) !== parentPath(destination.relativePath)) {
       throw new Error('rename_path keeps the same parent directory. Use move_path to relocate an item.');
     }
-    await this.confirm('Rename file or directory', `${source.relativePath} → ${destination.relativePath}`, reason, signal);
+    await this.confirm('Rename file or directory', `${source.relativePath} → ${destination.relativePath}`, reason, signal, 'Rename file or directory', autoApprove);
     await vscode.workspace.fs.rename(source.uri, destination.uri, { overwrite: false });
     return `Renamed ${source.relativePath} to ${destination.relativePath}.`;
   }
 
-  async move(sourceInput: string, destinationInput: string, reason = '', signal?: AbortSignal): Promise<string> {
+  async move(sourceInput: string, destinationInput: string, reason = '', signal?: AbortSignal, autoApprove = false): Promise<string> {
     const { source, destination } = await this.resolvePair(sourceInput, destinationInput);
-    await this.confirm('Move file or directory', `${source.relativePath} → ${destination.relativePath}`, reason, signal);
+    await this.confirm('Move file or directory', `${source.relativePath} → ${destination.relativePath}`, reason, signal, 'Move file or directory', autoApprove);
     await vscode.workspace.fs.createDirectory(destination.uri.with({ path: path.posix.dirname(destination.uri.path) }));
     await vscode.workspace.fs.rename(source.uri, destination.uri, { overwrite: false });
     return `Moved ${source.relativePath} to ${destination.relativePath}.`;
   }
 
-  async copy(sourceInput: string, destinationInput: string, reason = '', signal?: AbortSignal): Promise<string> {
+  async copy(sourceInput: string, destinationInput: string, reason = '', signal?: AbortSignal, autoApprove = false): Promise<string> {
     const { source, destination } = await this.resolvePair(sourceInput, destinationInput);
-    await this.confirm('Copy file or directory', `${source.relativePath} → ${destination.relativePath}`, reason, signal);
+    await this.confirm('Copy file or directory', `${source.relativePath} → ${destination.relativePath}`, reason, signal, 'Copy file or directory', autoApprove);
     await vscode.workspace.fs.createDirectory(destination.uri.with({ path: path.posix.dirname(destination.uri.path) }));
     await vscode.workspace.fs.copy(source.uri, destination.uri, { overwrite: false });
     return `Copied ${source.relativePath} to ${destination.relativePath}.`;
   }
 
-  async deleteDirectory(pathInput: string, recursive = false, reason = '', signal?: AbortSignal): Promise<string> {
+  async deleteDirectory(pathInput: string, recursive = false, reason = '', signal?: AbortSignal, autoApprove = false): Promise<string> {
     this.assertAllowed(pathInput);
     const target = resolveWorkspacePath(pathInput);
     assertNotWorkspaceRoot(target);
@@ -55,7 +55,7 @@ export class WorkspacePathOperations {
     const detail = recursive
       ? `${target.relativePath}\nThis permanently removes the directory and all ${entries.length} direct entries inside it.`
       : target.relativePath;
-    await this.confirm(recursive ? 'Delete directory recursively' : 'Delete empty directory', detail, reason, signal, 'Delete');
+    await this.confirm(recursive ? 'Delete directory recursively' : 'Delete empty directory', detail, reason, signal, 'Delete', autoApprove);
     await vscode.workspace.fs.delete(target.uri, { recursive, useTrash: true });
     return `Deleted directory ${target.relativePath}${recursive ? ' and its contents' : ''}.`;
   }
@@ -89,9 +89,11 @@ export class WorkspacePathOperations {
     detail: string,
     reason: string,
     signal?: AbortSignal,
-    acceptLabel = action
+    acceptLabel = action,
+    autoApprove = false
   ): Promise<void> {
     if (signal?.aborted) throw cancelled();
+    if (autoApprove) return;
     const choice = await vscode.window.showWarningMessage(
       `Vectra wants to ${action.toLowerCase()}:`,
       { modal: true, detail: `${detail}${reason ? `\n\nReason: ${reason}` : ''}` },

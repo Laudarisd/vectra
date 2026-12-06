@@ -3,8 +3,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { AgentController } from '../agent/AgentController';
-import { AgentMode, Attachment, ChatMessage, EditProposal } from '../types';
-import { DeviceMode, getConfig, updateDeviceMode, updateTheme } from '../utils/config';
+import { AgentMode, Attachment, ChatMessage, EditProposal, PermissionMode } from '../types';
+import { DeviceMode, getConfig, updateDeviceMode, updatePermissionMode, updateTheme } from '../utils/config';
 import { detectGpus } from '../utils/gpu';
 import { AttachmentService } from '../documents/AttachmentService';
 import { DiffContentProvider } from '../workspace/DiffContentProvider';
@@ -153,6 +153,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           break;
         case 'refreshHistory':
           await this.postState();
+          break;
+        case 'selectPermissionMode':
+          await this.selectPermissionMode();
           break;
         case 'send':
           if (message.text?.trim() && message.mode) {
@@ -339,6 +342,27 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       .replace(/\n\nUse Accept or Accept all below to apply (?:it|them)\./, '');
   }
 
+  private async selectPermissionMode(): Promise<void> {
+    const current = getConfig().permissionMode;
+    const selected = await vscode.window.showQuickPick([
+      {
+        label: '$(shield) Ask me',
+        description: current === 'ask' ? 'Current' : '',
+        detail: 'Pause for plan, file-change, command, and path-operation approval.',
+        value: 'ask' as PermissionMode
+      },
+      {
+        label: '$(rocket) Full permission',
+        description: current === 'full' ? 'Current' : '',
+        detail: 'Apply edits and run commands without asking again. Commands can affect files outside this workspace.',
+        value: 'full' as PermissionMode
+      }
+    ], { title: 'Vectra agent permissions', placeHolder: 'Choose how Agent mode handles workspace actions' });
+    if (!selected) return;
+    await updatePermissionMode(selected.value);
+    await this.postState();
+  }
+
   private async runPrompt(mode: AgentMode, text: string, editMessageId?: string): Promise<void> {
     if (this.busy) {
       void vscode.window.showInformationMessage('Vectra is already working. Stop the current request first.');
@@ -386,6 +410,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         events.emit({ type: 'ui.progress', message: "Wakey-wakey, lookin' 'round..." });
         return this.controller.run({
           mode,
+          permissionMode: config.permissionMode,
           userText: text,
           history: this.messages.slice(0, -1),
           attachments,
@@ -498,6 +523,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       isLocal,
       workspaceTrusted: vscode.workspace.isTrusted,
       deviceMode: config.deviceMode,
+      permissionMode: config.permissionMode,
       theme: config.theme,
       gpuInfo: await this.describeGpus(config.deviceMode)
     });
@@ -558,7 +584,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 <section class="connection-bar"><button id="cloudConnectionButton" class="connection-button connection-menu" title="Choose ChatGPT or Claude" aria-haspopup="menu">Cloud AI <span aria-hidden="true">⌄</span></button><button id="apiKeyButton" class="connection-button">API Key</button><button id="localModelButton" class="connection-button">Local Model</button><button id="testButton" class="connection-button">Test</button><button id="downloadModelButton" class="connection-button">Download</button></section>
 <nav class="modes"><button class="mode active" data-mode="agent">Agent</button><button class="mode" data-mode="ask">Ask</button><button class="mode" data-mode="selection">Check Selection</button></nav>
 <section id="messages" class="messages" aria-live="polite"></section>
-<section class="composer-wrap"><div id="historyPanel" class="history-panel hidden"><div class="history-title">Local history</div><div id="chatHistory" class="chat-history"></div></div><div id="attachments" class="attachment-list"></div><textarea id="prompt" rows="3" placeholder="Ask Vectra…"></textarea><div class="composer-actions"><div class="left-actions"><button id="attachButton" class="secondary">＋ File</button><button id="clearButton" class="secondary">New Chat</button><button id="historyButton" class="secondary" title="Show saved local chats" aria-expanded="false" aria-controls="historyPanel">History</button></div><button id="sendButton" class="primary">Send</button><button id="stopButton" class="danger hidden">Stop</button></div></section>
+<section class="composer-wrap"><div id="historyPanel" class="history-panel hidden"><div class="history-title">Local history</div><div id="chatHistory" class="chat-history"></div></div><div id="attachments" class="attachment-list"></div><textarea id="prompt" rows="3" placeholder="Ask Vectra…"></textarea><div class="composer-actions"><div class="left-actions"><button id="attachButton" class="secondary">＋ File</button><button id="clearButton" class="secondary">New Chat</button><button id="historyButton" class="secondary" title="Show saved local chats" aria-expanded="false" aria-controls="historyPanel">History</button><button id="permissionButton" class="secondary permission-button" title="Choose agent permissions" aria-haspopup="menu">Ask me <span aria-hidden="true">⌄</span></button></div><button id="sendButton" class="primary">Send</button><button id="stopButton" class="danger hidden">Stop</button></div></section>
 </main>
 <dialog id="settingsDialog" class="settings-dialog"><form method="dialog" class="settings-card"><div class="settings-title"><div><strong>Vectra Settings</strong><div class="settings-subtitle">Runtime, model capability and support</div></div><button class="dialog-close" value="cancel" aria-label="Close">×</button></div><section class="settings-section"><h3>Runtime</h3><div id="runtimeInfo" class="runtime-info"></div><div class="device-row"><span>Device</span><select id="deviceMode"><option value="auto">Auto</option><option value="gpu">GPU</option><option value="cpu">CPU</option></select></div><div class="device-row"><span>Theme</span><select id="themeMode"><option value="auto">Match VS Code</option><option value="grayWhite">Gray / White</option></select></div><div id="gpuInfo" class="capability-info hidden"></div><div id="capabilityInfo" class="capability-info"></div></section><section class="settings-section"><h3>General information</h3><div class="contact-grid"><span>Version</span><strong>v${this.extensionVersion}</strong><span>Email</span><strong>test@gmail.com</strong><span>Contact</span><strong>+0000000000</strong><span>GitHub</span><strong>Laudarisd</strong></div></section><section class="settings-section"><h3>Support & advanced</h3><div class="settings-actions"><button id="advancedSettingsButton" type="button" class="secondary">Advanced Settings</button><button id="supportButton" type="button" class="secondary">Support Developer</button></div></section><div class="dialog-actions"><button value="cancel" class="primary">Done</button></div></form></dialog>
 <script nonce="${nonce}" src="${script}"></script></body></html>`;

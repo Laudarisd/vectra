@@ -9,10 +9,14 @@
 </p>
 
 <p align="center">
+  <a href="https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai"><strong>Install Vectra AI from the Visual Studio Marketplace</strong></a>
+</p>
+
+<p align="center">
   <a href="./apps/vscode-extension"><img src="https://img.shields.io/badge/VS_Code-Extension-007ACC?logo=visualstudiocode" alt="VS Code extension"></a>
   <a href="./apps/web"><img src="https://img.shields.io/badge/Web-Local_AI_Workspace-4f46e5" alt="Vectra Web"></a>
   <a href="https://github.com/ggml-org/llama.cpp"><img src="https://img.shields.io/badge/Models-CPU%20%7C%20GPU%20%7C%20Cloud-2ea44f" alt="CPU, GPU, and cloud model support"></a>
-  <a href="./apps/vscode-extension/CHANGELOG.md"><img src="https://img.shields.io/badge/extension-1.2.9-blue" alt="Extension version 1.2.9"></a>
+  <a href="./apps/vscode-extension/CHANGELOG.md"><img src="https://img.shields.io/badge/extension-1.2.10-blue" alt="Extension version 1.2.10"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Proprietary-orange" alt="Proprietary license"></a>
 </p>
 

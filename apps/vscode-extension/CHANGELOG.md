@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.10
+
+- Added a direct Visual Studio Marketplace install link at the top of the GitHub README.
+
 ## 1.2.9
 
 - Refreshed the screenshots in the README and Marketplace listing to show the current sidebar, the local model picker, and the model download recommendations.

@@ -22,7 +22,7 @@ Use a GGUF model directly through llama.cpp, connect a running local API, use Ol
 
 > Published on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai) as **Vectra AI** (`laudarisd.vectra-ai`).
 
-Current extension release: **1.2.9**.
+Current extension release: **1.2.10**.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Laudarisd/vectra/main/docs/assets/vectra-chat.png" alt="A chat with Vectra AI in the VS Code sidebar, running a local Qwen3 4B model" width="520">

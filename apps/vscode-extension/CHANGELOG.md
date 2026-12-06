@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.8
+
+- The **Full permission** button is now highlighted in blue to match the rest of the composer, instead of the yellow warning colour.
+
 ## 1.2.7
 
 - Added a permission picker next to **History** in the chat composer with two modes: **Ask me** (the default) and **Full permission**.

@@ -177,7 +177,7 @@ textarea:focus-visible{outline:1px solid #2563eb;outline-offset:1px}
 .left-actions .secondary{min-width:0;white-space:nowrap}
 .permission-button{display:inline-flex;align-items:center;gap:3px;overflow:hidden;text-overflow:ellipsis}
 .permission-button span{opacity:.65}
-.permission-button.full-permission{border-color:var(--vscode-inputValidation-warningBorder);color:var(--vscode-inputValidation-warningForeground,var(--vscode-foreground));background:var(--vscode-inputValidation-warningBackground,transparent)}
+.permission-button.full-permission{border-color:#2563eb;color:var(--vscode-foreground);background:rgba(37,99,235,.18)}
 .hidden{display:none!important}
 .attachment-list{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 7px}
 .attachment-chip,.attachment-readonly{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--vscode-widget-border);background:var(--vscode-textCodeBlock-background);border-radius:7px;padding:5px 7px;font-size:11px;max-width:100%}

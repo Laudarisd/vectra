@@ -14,7 +14,7 @@
 # the next patch number instead.
 set -euo pipefail
 
-VERSION="1.2.12"
+VERSION="1.2.13"
 MESSAGE="fix: make local-model web search reliable"
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

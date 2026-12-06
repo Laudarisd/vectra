@@ -57,9 +57,19 @@ Module._resolveFilename = function (request, ...rest) {
 };
 require.cache.vscode = { id: 'vscode', filename: 'vscode', loaded: true, exports: vscodeStub };
 
-const { LlamaCppRuntime } = require('../build/runtime/llama/LlamaCppRuntime.js');
+const { LlamaCppRuntime, pickBestInstalledModel } = require('../build/runtime/llama/LlamaCppRuntime.js');
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 250));
+
+test('installed model list recommends the strongest model that fits this computer', () => {
+  const hardware = { gpus: [], cpuCores: 8, totalRamMiB: 16 * 1024, platform: process.platform };
+  const models = [
+    { kind: 'gguf', id: '/models/large.gguf', label: 'Qwen-8B-Q4_K_M.gguf', detail: '5.2 GB', size: 5.2 * 1024 ** 3 },
+    { kind: 'gguf', id: '/models/best.gguf', label: 'Qwen-4B-Q4_K_M.gguf', detail: '2.7 GB', size: 2.7 * 1024 ** 3 },
+    { kind: 'gguf', id: '/models/small.gguf', label: 'Qwen-1.5B-Q4_K_M.gguf', detail: '1.1 GB', size: 1.1 * 1024 ** 3 }
+  ];
+  assert.equal(pickBestInstalledModel(models, hardware).id, '/models/best.gguf');
+});
 
 test('the picker is visible with its actions before any scanning starts', async () => {
   const runtime = new LlamaCppRuntime();

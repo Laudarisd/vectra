@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { promisify } from 'node:util';
 import * as vscode from 'vscode';
 import { OpenAICompatibleProvider } from '../../providers/OpenAICompatibleProvider';
-import { getHardwareSnapshot } from '../../utils/hardware';
+import { getHardwareSnapshot, HardwareSnapshot } from '../../utils/hardware';
 import { detectGpus, hasNvidiaGpu } from '../../utils/gpu';
 import {
   getConfig,
@@ -39,6 +39,7 @@ import { findLatestAsset, findServerExecutable, installDirFor, installLatestLlam
 import { CatalogEntry, CURATED_MODELS } from '../../models/ModelCatalog';
 import { downloadFile } from '../../models/ModelDownloader';
 import { describeHardwareBudget, pickBestCatalogEntry, recommendCatalogTiers } from '../../models/ModelRecommender';
+import { recommendedModelParametersB } from '../../memory/LocalModelMemoryPolicy';
 import { buildLlamaRuntimeProfile, parseLlamaServerFlags } from './LlamaRuntimeProfile';
 
 const execFileAsync = promisify(execFile);
@@ -163,18 +164,25 @@ export class LlamaCppRuntime implements vscode.Disposable {
     const config = getConfig();
     const found = new Map<string, DiscoveredLocalModel>();
     const visited = new Set<string>();
+    let hardware: HardwareSnapshot | undefined;
     let pending = 2;
 
     const publish = () => {
       if (context.isStale()) return;
-      const models = [...found.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
-      const next = [...actionItems(context.savedFolder), ...detectedItems(models)];
+      const models = [...found.values()];
+      const best = hardware ? pickBestInstalledModel(models, hardware) : undefined;
+      models.sort((a, b) => a === best ? -1 : b === best ? 1 : a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
+      const next = [...actionItems(context.savedFolder), ...detectedItems(models, best)];
       // Assigning items resets activeItems to the first row; restore the highlight
       // so streaming never yanks the cursor back to the top.
       const keep = pick.activeItems[0];
       const index = keep ? next.findIndex((item) => sameRow(item, keep)) : -1;
       pick.items = next;
       if (index >= 0) pick.activeItems = [next[index]];
+      else if (best) {
+        const recommended = next.find((item) => item.model === best);
+        if (recommended) pick.activeItems = [recommended];
+      }
       pick.title = models.length
         ? `Vectra: Local Model — ${models.length} found${pick.busy ? '…' : ''}`
         : 'Vectra: Local Model';
@@ -184,6 +192,8 @@ export class LlamaCppRuntime implements vscode.Disposable {
       for (const model of models) found.set(`${model.kind}:${model.id}`, model);
       publish();
     };
+
+    void getHardwareSnapshot().then((value) => { hardware = value; publish(); }).catch(() => undefined);
 
     const finish = () => {
       if (--pending > 0 || context.isStale()) return;
@@ -972,17 +982,38 @@ function actionItems(savedFolder: string): DetectedModelItem[] {
   ];
 }
 
-function detectedItems(models: DiscoveredLocalModel[]): DetectedModelItem[] {
+function detectedItems(models: DiscoveredLocalModel[], best?: DiscoveredLocalModel): DetectedModelItem[] {
   if (!models.length) return [];
   return [
     { label: 'Detected models', kind: vscode.QuickPickItemKind.Separator },
     ...models.map((model) => ({
       label: `${model.kind === 'gguf' ? '$(file-binary)' : '$(server-process)'} ${model.label}`,
-      description: model.kind === 'gguf' ? 'GGUF · llama.cpp' : model.kind === 'ollama' ? 'Ollama' : model.detail.split(' · ')[0],
-      detail: model.detail,
+      description: `${model === best ? '$(star-full) Best available · ' : ''}${model.kind === 'gguf' ? 'GGUF · llama.cpp' : model.kind === 'ollama' ? 'Ollama' : model.detail.split(' · ')[0]}`,
+      detail: model === best ? `${model.detail} · Recommended for this computer` : model.detail,
       model
     }))
   ];
+}
+
+/** Choose the strongest already-installed model that stays near the laptop's dynamic size target. */
+export function pickBestInstalledModel(models: DiscoveredLocalModel[], hardware: HardwareSnapshot): DiscoveredLocalModel | undefined {
+  const target = recommendedModelParametersB(hardware);
+  const memoryBudgetBytes = (hardware.maxVramMiB ? Math.min(hardware.maxVramMiB * 0.7, hardware.totalRamMiB * 0.45) : hardware.totalRamMiB * 0.4) * 1024 * 1024;
+  const eligible = models.filter((model) => modelSize(model) === undefined || modelSize(model)! <= memoryBudgetBytes);
+  const candidates = eligible.length ? eligible : models;
+  return [...candidates].sort((a, b) => installedModelScore(b, target) - installedModelScore(a, target))[0];
+}
+
+function installedModelScore(model: DiscoveredLocalModel, target: number): number {
+  const parameters = Number(model.label.toLowerCase().match(/(?:^|[-_. ])(\d+(?:\.\d+)?)b(?:[-_. ]|$)/)?.[1] || 0);
+  const sizeGiB = (modelSize(model) || 0) / 1024 / 1024 / 1024;
+  const quality = parameters ? (parameters <= target ? parameters * 100 : target * 100 - (parameters - target) * 180) : Math.min(sizeGiB, target) * 60;
+  const quantization = /q5[_-]?k[_-]?m/i.test(model.label) ? 18 : /q4[_-]?k[_-]?m/i.test(model.label) ? 15 : /q4|q5/i.test(model.label) ? 10 : 0;
+  return quality + quantization + (model.kind === 'gguf' ? 3 : 0);
+}
+
+function modelSize(model: DiscoveredLocalModel): number | undefined {
+  return model.kind === 'runtime' ? undefined : model.size;
 }
 
 function sameRow(a: DetectedModelItem, b: DetectedModelItem): boolean {

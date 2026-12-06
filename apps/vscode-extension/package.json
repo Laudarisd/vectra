@@ -2,7 +2,7 @@
   "name": "vectra-ai",
   "displayName": "Vectra AI",
   "description": "A fast AI coding agent for VS Code with local CPU/GPU and cloud model support. Understand your repo, review edits, and run approved commands.",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "publisher": "laudarisd",
   "license": "SEE LICENSE IN LICENSE.txt",
   "engines": {

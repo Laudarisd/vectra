@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.6
+
+- Combined ChatGPT and Claude into one compact **Cloud AI** button with a provider chooser, while preserving both existing connection flows.
+- Ranked detected local models against the current computer's memory-aware size target, moved the best installed option to the top, labeled it **Best available**, and highlighted it automatically.
+
 ## 1.2.5
 
 ### Faster, cooler local models

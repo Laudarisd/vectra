@@ -40,7 +40,7 @@
   const els = {
     messages: $('messages'), history: $('chatHistory'), historyPanel: $('historyPanel'), attachments: $('attachments'),
     prompt: $('prompt'), send: $('sendButton'), stop: $('stopButton'), attach: $('attachButton'),
-    clear: $('clearButton'), historyToggle: $('historyButton'), chatgpt: $('chatgptButton'), claude: $('claudeButton'), api: $('apiKeyButton'), local: $('localModelButton'), test: $('testButton'),
+    clear: $('clearButton'), historyToggle: $('historyButton'), cloud: $('cloudConnectionButton'), api: $('apiKeyButton'), local: $('localModelButton'), test: $('testButton'),
     download: $('downloadModelButton'),
     settings: $('settingsButton'), dialog: $('settingsDialog'), runtime: $('runtimeInfo'),
     capability: $('capabilityInfo'), advanced: $('advancedSettingsButton'), support: $('supportButton'),
@@ -62,8 +62,7 @@
   });
   els.historyToggle.addEventListener('click', () => setHistoryOpen(els.historyPanel.classList.contains('hidden')));
   els.api.addEventListener('click', () => vscode.postMessage({ type: 'setApiKey' }));
-  els.chatgpt.addEventListener('click', () => vscode.postMessage({ type: 'connectChatGPT' }));
-  els.claude.addEventListener('click', () => vscode.postMessage({ type: 'connectClaude' }));
+  els.cloud.addEventListener('click', () => vscode.postMessage({ type: 'selectCloudConnection' }));
   els.local.addEventListener('click', () => vscode.postMessage({ type: 'selectLocalModel' }));
   els.test.addEventListener('click', () => vscode.postMessage({ type: 'testConnection' }));
   els.download.addEventListener('click', () => vscode.postMessage({ type: 'downloadModel' }));
@@ -326,12 +325,14 @@
   function renderConnections() {
     const provider = providerLabel(state.provider);
     const isChatGPT = state.provider === 'chatgpt';
-    els.chatgpt.textContent = state.chatgptConnected ? `GPT · ${shortName(state.model || state.chatgptAccount || 'Connected', 13)}` : 'ChatGPT';
-    els.chatgpt.title = state.chatgptConnected ? `ChatGPT connected as ${state.chatgptAccount || 'current account'}` : 'Continue with ChatGPT';
+    const isClaude = state.provider === 'anthropic';
+    const cloudLabel = isChatGPT ? `GPT · ${shortName(state.model || state.chatgptAccount || 'Connected', 13)}` : isClaude ? `Claude · ${shortName(state.model || 'Connected', 12)}` : 'Cloud AI';
+    els.cloud.replaceChildren(document.createTextNode(`${cloudLabel} `), Object.assign(document.createElement('span'), { textContent: '⌄' }));
+    els.cloud.title = isChatGPT ? `ChatGPT connected as ${state.chatgptAccount || 'current account'}` : isClaude ? 'Claude connected with Anthropic API' : 'Choose ChatGPT or Claude';
     els.api.textContent = state.isLocal || isChatGPT ? 'API Key' : `API · ${shortName(state.model || provider, 14)}`;
     els.local.textContent = state.localModelName ? `Local · ${shortName(state.localModelName, 17)}` : 'Local Model';
     els.local.classList.toggle('active-connection', state.isLocal);
-    els.chatgpt.classList.toggle('active-connection', isChatGPT);
+    els.cloud.classList.toggle('active-connection', isChatGPT || isClaude);
     els.api.classList.toggle('active-connection', !state.isLocal && !isChatGPT);
     els.api.classList.toggle('warning', !state.isLocal && !isChatGPT && !state.hasKey);
     els.test.disabled = state.busy;

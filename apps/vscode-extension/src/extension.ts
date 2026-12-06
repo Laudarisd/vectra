@@ -139,6 +139,15 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
     vscode.commands.registerCommand('vectra.connectClaude', async () => {
       await configureClaude(credentials, providers, chat);
     }),
+    vscode.commands.registerCommand('vectra.selectCloudConnection', async () => {
+      const current = getConfig().provider;
+      const picked = await vscode.window.showQuickPick([
+        { label: '$(account) Continue with ChatGPT', description: 'Use an eligible ChatGPT plan', action: 'chatgpt' as const, picked: current === 'chatgpt' },
+        { label: '$(key) Connect Claude', description: 'Use an Anthropic Console API key', action: 'claude' as const, picked: current === 'anthropic' }
+      ], { title: 'Vectra: Cloud AI', placeHolder: 'Choose a cloud connection' });
+      if (picked?.action === 'chatgpt') await configureChatGPT(chatgpt, providers, chat);
+      if (picked?.action === 'claude') await configureClaude(credentials, providers, chat);
+    }),
     vscode.commands.registerCommand('vectra.selectProvider', async () => {
       const picked = await vscode.window.showQuickPick(providerItems(), {
         title: 'Vectra: Advanced provider selection',

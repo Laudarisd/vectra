@@ -446,4 +446,9 @@ test('shared tool catalog and factories serve extension and web adapters', async
   assert.equal(chunk.hasMore, false);
   const search = await attachments.find((item) => item.name === 'vectra_search_attachments').execute({ query: 'shared' }, {});
   assert.equal(search.results[0].name, 'notes.txt');
+  const pdfTools = createAttachmentTools([{ name: 'large.pdf', kind: 'pdf', text: '[PDF PAGE 1]\nopening\n\n[PDF PAGE 87]\ncritical result' }]);
+  const page = await pdfTools.find((item) => item.name === 'vectra_read_attachment').execute({ name: 'large.pdf', page: 87 }, {});
+  assert.equal(page.content, 'critical result');
+  const pageSearch = await pdfTools.find((item) => item.name === 'vectra_search_attachments').execute({ query: 'critical' }, {});
+  assert.equal(pageSearch.results[0].page, 87);
 });

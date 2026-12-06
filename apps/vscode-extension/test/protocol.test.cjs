@@ -1,7 +1,7 @@
 // Beginner guide: Checks that p ro to co l.t es t behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseAgentEnvelope, buildSystemPrompt } = require('../build/agent/protocol.js');
+const { parseAgentEnvelope, buildChatSystemPrompt, buildSystemPrompt } = require('../build/agent/protocol.js');
 
 test('parses a valid action envelope', () => {
   const parsed = parseAgentEnvelope('{"message":"reading","actions":[{"type":"read_file","path":"src/a.ts"}],"done":false}');
@@ -85,6 +85,13 @@ test('recovers the message from truncated tool JSON without exposing stale actio
 test('prompts make the current task authoritative and keep Ask mode read-only', () => {
   assert.match(buildSystemPrompt('ask'), /CURRENT USER TASK is authoritative/);
   assert.match(buildSystemPrompt('ask'), /Never request a write or execution action in Ask mode/);
+});
+
+test('all extension prompts identify Vectra creator and repository', () => {
+  for (const prompt of [buildChatSystemPrompt(), buildSystemPrompt('ask'), buildSystemPrompt('agent')]) {
+    assert.match(prompt, /Laudari Sudip created it/);
+    assert.match(prompt, /https:\/\/github\.com\/Laudarisd\/vectra/);
+  }
 });
 
 test('agent exposes multi-file context and complete project batch tools', () => {

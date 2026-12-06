@@ -1,6 +1,7 @@
 // Beginner guide: Handles m od el re co mm en de r responsibilities for Vectra.
 import { HardwareSnapshot } from '../utils/hardware';
 import { CatalogEntry } from './ModelCatalog';
+import { recommendedModelParametersB } from '../memory/LocalModelMemoryPolicy';
 
 /**
  * A GPU with known VRAM sizes the recommendation directly (llama.cpp offloads
@@ -22,9 +23,10 @@ export function effectiveBudgetMiB(hw: HardwareSnapshot): { mib: number; source:
  */
 export function recommendCatalogEntries(hw: HardwareSnapshot, catalog: CatalogEntry[], limit = 6): CatalogEntry[] {
   const budget = effectiveBudgetMiB(hw);
+  const maxParameters = recommendedModelParametersB(hw);
   const fits = catalog.filter((entry) => {
     const requirement = budget.source === 'vram' ? entry.minVramMiB : entry.minRamMiB;
-    return requirement <= budget.mib;
+    return requirement <= budget.mib && entry.paramCount <= maxParameters;
   });
   return fits
     .sort((left, right) => right.paramCount - left.paramCount)
@@ -40,7 +42,6 @@ export interface CatalogRecommendations {
  * latency-first, fully resident recommendation. */
 export function recommendCatalogTiers(hw: HardwareSnapshot, catalog: CatalogEntry[], limitPerTier = 6): CatalogRecommendations {
   const fast = recommendCatalogEntries(hw, catalog, limitPerTier);
-  if (!hw.maxVramMiB) return { fast, hybrid: [] };
   const fastIds = new Set(fast.map((entry) => entry.id));
   const ramBudget = Math.floor(hw.totalRamMiB * CPU_RAM_FRACTION);
   const hybrid = catalog
@@ -51,13 +52,12 @@ export function recommendCatalogTiers(hw: HardwareSnapshot, catalog: CatalogEntr
 }
 
 /**
- * The single model to highlight in the download picker: the largest text
- * model that runs fully inside the machine's budget (fast tier), falling back
- * to the largest fitting vision model. Hybrid entries are never the top pick
- * because partial offload is noticeably slower.
+ * Prefer a capable 3B-4B text model for laptop thermals. Larger models remain
+ * available in the picker as quality-first choices, but are not the default.
  */
 export function pickBestCatalogEntry(recommendations: CatalogRecommendations): CatalogEntry | undefined {
-  return recommendations.fast.find((entry) => entry.kind === 'llm') ?? recommendations.fast[0];
+  return recommendations.fast.find((entry) => entry.kind === 'llm')
+    ?? recommendations.fast[0];
 }
 
 /** One-line hardware summary shown beside the recommendation, e.g. "8 GB GPU memory · 32 GB RAM".

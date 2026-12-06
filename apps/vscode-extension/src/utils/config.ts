@@ -64,7 +64,7 @@ export function getConfig(): AgentConfiguration {
     modelsDirectory: c.get<string>('modelsDirectory', '').trim(),
     llamaCppServerPath: c.get<string>('llamaCppServerPath', '').trim(),
     llamaCppPort: c.get<number>('llamaCppPort', 8080),
-    llamaCppContextSize: c.get<number>('llamaCppContextSize', 16384),
+    llamaCppContextSize: c.get<number>('llamaCppContextSize', 8192),
     llamaCppLoadTimeoutSeconds: c.get<number>('llamaCppLoadTimeoutSeconds', 3600),
     llamaCppGpuLayers: c.get<string>('llamaCppGpuLayers', 'auto').trim() || 'auto',
     llamaCppThreads: c.get<number>('llamaCppThreads', 0),

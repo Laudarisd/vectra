@@ -31,7 +31,7 @@
     settings: $('settings'), dialog: $('settingsDialog'), settingsProvider: $('settingsProvider'), apiFields: $('apiFields'), localSettingsHint: $('localSettingsHint'),
     autoDetectFields: $('autoDetectFields'), detectedModelList: $('detectedModelList'), refreshDetectedModels: $('refreshDetectedModels'), addDetectedModelFolder: $('addDetectedModelFolder'),
     localRuntimeFields: $('localRuntimeFields'), downloadFields: $('downloadFields'),
-    apiKey: $('apiKey'), localApiFields: $('localApiFields'), localApiBaseUrl: $('localApiBaseUrl'), localApiAllowInsecureTls: $('localApiAllowInsecureTls'), saveSettings: $('saveSettings'), newChat: $('newChat'), dropZone: $('dropZone'),
+    apiKey: $('apiKey'), claudeConnectHelp: $('claudeConnectHelp'), localApiFields: $('localApiFields'), localApiBaseUrl: $('localApiBaseUrl'), localApiAllowInsecureTls: $('localApiAllowInsecureTls'), saveSettings: $('saveSettings'), newChat: $('newChat'), dropZone: $('dropZone'),
     chatHistory: $('chatHistory'), refreshHistory: $('refreshHistory'),
     localDialogStatus: $('localDialogStatus'), localDialogStatusText: $('localDialogStatusText'), localDialogDetail: $('localDialogDetail'),
     localModelPath: $('localModelPath'), localMmprojPath: $('localMmprojPath'), localServerPath: $('localServerPath'), localPort: $('localPort'), localContext: $('localContext'),
@@ -381,6 +381,9 @@
     const value = els.settingsProvider.value;
     const apiProvider = ['openai', 'anthropic', 'gemini', 'openaiCompatible'].includes(value);
     els.apiFields.hidden = !apiProvider;
+    // Claude consumer subscriptions cannot be used as third-party API login.
+    // Show the official Console route only while Anthropic is selected.
+    els.claudeConnectHelp.hidden = value !== 'anthropic';
     els.localApiFields.hidden = value !== 'openaiCompatible';
     els.autoDetectFields.hidden = value !== 'localAuto';
     els.localRuntimeFields.hidden = value !== 'llamaCpp';
@@ -717,7 +720,7 @@
       mmprojPath: modelChanged ? '' : els.localMmprojPath.value.trim(),
       serverPath: els.localServerPath.value.trim(),
       port: Number(els.localPort.value || 8080),
-      contextSize: Number(els.localContext.value || 16384),
+      contextSize: Number(els.localContext.value || 8192),
       gpuLayers: els.localGpuLayers.value.trim() || 'auto',
       splitMode: els.localSplitMode.value,
       device: els.localDevice.value,
@@ -737,7 +740,7 @@
     set(els.localMmprojPath, state.local.mmprojPath || '');
     set(els.localServerPath, state.local.serverPath || '');
     set(els.localPort, state.local.port || 8080);
-    set(els.localContext, state.local.contextSize || 16384);
+    set(els.localContext, state.local.contextSize || 8192);
     set(els.localGpuLayers, state.local.gpuLayers || 'auto');
     set(els.localSplitMode, state.local.splitMode || 'layer');
     set(els.localDevice, state.local.device || 'auto');
@@ -817,7 +820,7 @@
     // Keep real progress visible instead of showing a speculative assistant reply.
     // Server and tool events update this log while the requested work continues.
     const initialStep = 'Loading... tiny gears go brrr!';
-    const placeholder = { role: 'assistant', content: '', pending: true, activityLog: [{ text: initialStep }], artifacts: [], createdAt: Date.now() };
+    const placeholder = { role: 'assistant', content: '', pending: true, activityLog: [{ text: initialStep, at: Date.now() }], artifacts: [], createdAt: Date.now() };
     state.messages.push(placeholder); render();
     await persistChat().catch((error) => console.warn('Could not save chat history:', error));
     const activeSubagentRoles = [];
@@ -842,6 +845,7 @@
       }, (event) => {
         if (!placeholder.pending) return;
         if (event.type === 'progress') pushWebActivityStep(placeholder, activeSubagentRoles, event.message);
+        else if (event.type === 'activity') handleWebToolActivity(placeholder, activeSubagentRoles, event.activity || {});
         else if (event.type === 'subagent') handleWebSubagentEvent(placeholder, activeSubagentRoles, event.subagent || {});
         else if (event.type === 'thinking') { // live <think> reasoning for the collapsible block
           if (!placeholder.thinking) placeholder.thinkingStartedAt = Date.now();
@@ -852,11 +856,13 @@
       placeholder.content = data.text;
       placeholder.artifacts = data.artifacts || [];
       placeholder.pending = false;
+      finishWebActivity(placeholder);
       // Every generated artifact can be inspected before download.
       if (placeholder.artifacts.length) openArtifactViewer(placeholder.artifacts[placeholder.artifacts.length - 1]);
     } catch (error) {
       placeholder.content = error.name === 'AbortError' ? 'Generation stopped. Edit or resend your message whenever you are ready.' : `Error: ${error.message}`;
       placeholder.pending = false;
+      finishWebActivity(placeholder);
     } finally {
       state.busy = false; state.chatAbort = null; render();
       await persistChat().catch((error) => console.warn('Could not save chat history:', error));
@@ -944,7 +950,51 @@
     const role = activeRoles[activeRoles.length - 1];
     const last = placeholder.activityLog[placeholder.activityLog.length - 1];
     if (last && last.text === text && last.role === role) return;
-    placeholder.activityLog.push({ text, role });
+    if (last) last.until = Date.now();
+    placeholder.activityLog.push({ text, role, at: Date.now() });
+  }
+
+  function handleWebToolActivity(placeholder, activeRoles, activity) {
+    if (!activity.runId || !activity.tool) return;
+    const step = placeholder.activityLog.find((item) => item.runId === activity.runId);
+    if (activity.event === 'started') {
+      if (step) return;
+      const last = placeholder.activityLog[placeholder.activityLog.length - 1];
+      if (last) last.until = Date.now();
+      placeholder.activityLog.push({ runId: activity.runId, tool: activity.tool,
+        text: activity.label || webToolLabel(activity.tool), input: safeWebActivityValue(activity.input),
+        role: activeRoles[activeRoles.length - 1], at: Date.now(), status: 'active' });
+      return;
+    }
+    if (!step) return;
+    step.until = Date.now();
+    step.status = activity.event === 'failed' ? 'failed' : 'done';
+    step.output = safeWebActivityValue(activity.event === 'failed' ? activity.error : activity.output);
+  }
+
+  function finishWebActivity(message) {
+    const now = Date.now();
+    for (const step of message.activityLog || []) {
+      if (!step.until) step.until = now;
+      if (!step.status || step.status === 'active') step.status = 'done';
+    }
+  }
+
+  function webToolLabel(value) {
+    return String(value).replace(/^vectra_/, '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
+
+  function safeWebActivityValue(value) {
+    if (value == null || value === '') return '';
+    const secret = /token|secret|password|authorization|api.?key/i;
+    const seen = new WeakSet();
+    let text;
+    try { text = typeof value === 'string' ? value : JSON.stringify(value, (key, item) => {
+      if (secret.test(key)) return '[redacted]';
+      if (item && typeof item === 'object') { if (seen.has(item)) return '[circular]'; seen.add(item); }
+      return item;
+    }, 2); } catch { text = String(value); }
+    return text.length > 2400 ? `${text.slice(0, 2400)}\n… output shortened` : text;
   }
 
   /** Tracks which role subagent (if any) is currently active so subsequent
@@ -1147,6 +1197,7 @@
     } else {
       state.messages.forEach((message, index) => {
         const wrap = document.createElement('article'); wrap.className = `web-message ${message.role}${message.pending ? ' pending' : ''}`;
+        if (message.pending) { wrap.setAttribute('aria-live', 'polite'); wrap.setAttribute('aria-busy', 'true'); }
         const avatar = document.createElement('div'); avatar.className = `avatar ${message.role === 'assistant' ? 'vectra-avatar' : 'user-avatar'}`;
         if (message.role === 'assistant') {
           const logo = document.createElement('img');
@@ -1164,6 +1215,7 @@
           content.appendChild(buildWebActivityLog(message.activityLog));
         } else if (message.role === 'assistant') {
           if (message.pending && message.thinking) content.appendChild(buildWebThinkingBlock(message));
+          if (message.activityLog?.length) content.appendChild(buildWebExecutionTrail(message));
           renderMarkdownInto(content, message.content);
           if (message.pending) { const cursor = document.createElement('span'); cursor.className = 'stream-cursor'; content.appendChild(cursor); }
         } else {
@@ -1209,7 +1261,7 @@
    * documentation) collapse into one collapsible group instead of flat
    * lines, same idiom as the extension's activity log.
    */
-  // Collapsible live "Thinking..." block streaming the model's <think> reasoning.
+  // Collapsible live thinking status for provider-visible <think> output.
   let webThinkingCollapsed = false;
   function buildWebThinkingBlock(message) {
     const details = document.createElement('details');
@@ -1249,7 +1301,7 @@
       const group = list.slice(index, end);
       const isLastGroup = end === list.length;
       if (role) log.appendChild(buildWebActivityGroup(role, group, isLastGroup));
-      else group.forEach((step, i) => log.appendChild(webActivityStepRow(step.text, isLastGroup && i === group.length - 1)));
+      else group.forEach((step, i) => log.appendChild(webActivityStepRow(step, isLastGroup && i === group.length - 1)));
       index = end;
     }
     return log;
@@ -1259,18 +1311,52 @@
     const details = document.createElement('details'); details.className = 'web-activity-group'; details.open = isLastGroup;
     const summary = document.createElement('summary'); summary.textContent = webRoleLabel(role);
     details.appendChild(summary);
-    steps.forEach((step, i) => details.appendChild(webActivityStepRow(step.text, isLastGroup && i === steps.length - 1)));
+    steps.forEach((step, i) => details.appendChild(webActivityStepRow(step, isLastGroup && i === steps.length - 1)));
     return details;
   }
 
-  function webActivityStepRow(text, isActive) {
-    const row = document.createElement('div'); row.className = `web-activity-step${isActive ? '' : ' done'}`;
+  function buildWebExecutionTrail(message) {
+    const details = document.createElement('details'); details.className = 'web-execution-trail'; details.open = !!message.pending;
+    const summary = document.createElement('summary');
+    const duration = webActivityDuration(message.activityLog);
+    summary.textContent = `${message.pending ? 'Vectra is working' : 'Work log'} · ${message.activityLog.length} step${message.activityLog.length === 1 ? '' : 's'}${duration ? ` · ${duration}` : ''}`;
+    details.append(summary, buildWebActivityLog(message.activityLog));
+    return details;
+  }
+
+  function webActivityDuration(steps) {
+    const timed = (steps || []).filter((step) => step.at);
+    if (!timed.length) return '';
+    const ms = Math.max(...timed.map((step) => step.until || Date.now())) - Math.min(...timed.map((step) => step.at));
+    const seconds = Math.max(1, Math.round(ms / 1000));
+    return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  }
+
+  function webActivityStepRow(step, isLast) {
+    const status = step.status === 'failed' ? 'failed' : isLast && step.status !== 'done' ? 'active' : 'done';
+    const row = document.createElement('div'); row.className = `web-activity-step ${status}`;
     const icon = document.createElement('span');
-    if (isActive) { icon.className = 'web-spinner'; }
-    else { icon.className = 'web-activity-check'; icon.textContent = '✓'; }
-    const label = document.createElement('span'); label.textContent = text;
+    if (status === 'active') { icon.className = 'web-spark'; icon.setAttribute('aria-hidden', 'true'); }
+    else { icon.className = 'web-activity-check'; icon.textContent = status === 'failed' ? '!' : '✓'; }
+    const label = document.createElement('span'); label.className = 'web-activity-label'; label.textContent = step.text;
     row.append(icon, label);
+    if (step.at) { const time = document.createElement('span'); time.className = 'web-activity-time';
+      time.textContent = webActivityDuration([step]); row.appendChild(time); }
+    if (step.input || step.output) {
+      const detail = document.createElement('details'); detail.className = 'web-activity-detail';
+      const summary = document.createElement('summary'); summary.textContent = step.output ? (status === 'failed' ? 'Error' : 'Input & result') : 'Input'; detail.appendChild(summary);
+      if (step.input) detail.appendChild(webActivityCode('Input', step.input));
+      if (step.output) detail.appendChild(webActivityCode(status === 'failed' ? 'Error' : 'Result', step.output));
+      row.appendChild(detail);
+    }
     return row;
+  }
+
+  function webActivityCode(title, value) {
+    const wrap = document.createElement('div'); wrap.className = 'web-activity-code';
+    const heading = document.createElement('span'); heading.textContent = title;
+    const pre = document.createElement('pre'); pre.textContent = value;
+    wrap.append(heading, pre); return wrap;
   }
 
   function renderAttachments() {
@@ -1322,7 +1408,7 @@
   function fileName(path) { return String(path || '').split(/[\\/]/).pop() || ''; }
 
   function loadLocalConfig() {
-    const defaults = { modelPath: '', mmprojPath: '', serverPath: '', port: 8080, contextSize: 16384, gpuLayers: 'auto', splitMode: 'layer', device: 'auto', timeoutSeconds: 3600, extraArgs: '', cpuMoe: false, noMmap: false };
+    const defaults = { modelPath: '', mmprojPath: '', serverPath: '', port: 8080, contextSize: 8192, gpuLayers: 'auto', splitMode: 'layer', device: 'auto', timeoutSeconds: 3600, extraArgs: '', cpuMoe: false, noMmap: false };
     try { return { ...defaults, ...JSON.parse(localStorage.getItem(LOCAL_CONFIG_KEY) || '{}') }; }
     catch { return defaults; }
   }
@@ -1384,6 +1470,7 @@
         if (event.error) throw new Error(event.error);
         if (typeof event.progress === 'string') onProgress?.({ type: 'progress', message: event.progress });
         if (event.subagent) onProgress?.({ type: 'subagent', subagent: event.subagent });
+        if (event.activity) onProgress?.({ type: 'activity', activity: event.activity });
         if (typeof event.thinking === 'string') onProgress?.({ type: 'thinking', delta: event.thinking });
         if (typeof event.delta === 'string') { result.text += event.delta; onDelta?.(result.text); }
         if (typeof event.replace === 'string') { result.text = event.replace; onDelta?.(result.text); }

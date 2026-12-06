@@ -136,6 +136,9 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
     vscode.commands.registerCommand('vectra.connectChatGPT', async () => {
       await configureChatGPT(chatgpt, providers, chat);
     }),
+    vscode.commands.registerCommand('vectra.connectClaude', async () => {
+      await configureClaude(credentials, providers, chat);
+    }),
     vscode.commands.registerCommand('vectra.selectProvider', async () => {
       const picked = await vscode.window.showQuickPick(providerItems(), {
         title: 'Vectra: Advanced provider selection',
@@ -305,6 +308,52 @@ async function configureCloudProvider(
     await selectProviderModel(providers, chat);
   } catch (error) {
     void vscode.window.showWarningMessage(`API key saved locally, but model discovery failed: ${messageOf(error)}`);
+  }
+}
+
+/**
+ * Anthropic does not provide Claude consumer-plan OAuth to general third-party
+ * apps. Keep this dedicated path honest and simple: send users to the official
+ * Console when they need a key, then store that key using Vectra's existing
+ * local credential store and immediately offer model selection.
+ */
+async function configureClaude(
+  credentials: LocalCredentialStore,
+  providers: ProviderManager,
+  chat: ChatViewProvider
+): Promise<void> {
+  const choice = await vscode.window.showInformationMessage(
+    'Connect Claude using an Anthropic Console API key. Claude app subscriptions and API usage are separate.',
+    { modal: true },
+    'I have an API key',
+    'Get API key'
+  );
+  if (!choice) return;
+  if (choice === 'Get API key') {
+    await vscode.env.openExternal(vscode.Uri.parse('https://platform.claude.com/settings/keys'));
+  }
+  const existing = await credentials.get('anthropic');
+  const key = await vscode.window.showInputBox({
+    title: 'Vectra: Connect Claude',
+    prompt: `Paste an Anthropic Console API key. It stays on this computer in ${credentials.filePath}.`,
+    value: existing ?? '',
+    password: true,
+    ignoreFocusOut: true,
+    placeHolder: 'sk-ant-…'
+  });
+  if (key === undefined) return;
+  if (!key.trim()) {
+    void vscode.window.showWarningMessage('Enter an Anthropic API key to connect Claude.');
+    return;
+  }
+  await credentials.set('anthropic', key.trim());
+  await updateProvider('anthropic');
+  await updateModel('');
+  await chat.refresh();
+  try {
+    await selectProviderModel(providers, chat);
+  } catch (error) {
+    void vscode.window.showWarningMessage(`Claude key saved locally, but model discovery failed: ${messageOf(error)}`);
   }
 }
 

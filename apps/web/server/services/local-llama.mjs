@@ -30,7 +30,7 @@ export class LocalLlamaManager {
       mmprojPath: '',
       serverPath: '',
       port: 8080,
-      contextSize: 16384,
+      contextSize: 8192,
       modelId: '',
       baseUrl: 'http://127.0.0.1:8080/v1',
       startedAt: 0,
@@ -116,7 +116,7 @@ export class LocalLlamaManager {
     if (!modelPath) throw new Error('Choose a GGUF model first.');
 
     const requestedPort = clampInt(options.port, 1024, 65535, 8080);
-    const contextSize = clampInt(options.contextSize, 1024, 1048576, 16384);
+    const contextSize = clampInt(options.contextSize, 1024, 1048576, 8192);
     // 'cpu' forces every layer off the GPU regardless of the configured
     // gpuLayers value; 'auto'/'gpu' keep it, which already spreads offloaded
     // layers across every visible GPU via --split-mode layer.

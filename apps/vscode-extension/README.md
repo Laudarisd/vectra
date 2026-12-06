@@ -22,7 +22,7 @@ Use a GGUF model directly through llama.cpp, connect a running local API, use Ol
 
 > Published on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=laudarisd.vectra-ai) as **Vectra AI** (`laudarisd.vectra-ai`).
 
-Current extension release: **1.2.4**.
+Current extension release: **1.2.5**.
 
 ![Vectra AI with a local Qwen3 4B model](https://raw.githubusercontent.com/Laudarisd/vectra/main/docs/assets/vectra-local-model.png)
 
@@ -214,4 +214,4 @@ The production bundle is minified and checked against a size budget during the b
 - [Architecture](ARCHITECTURE.md)
 - [Code structure](CODE_STRUCTURE.md)
 
-Created by [Sudip Laudari](https://github.com/Laudarisd). Vectra is proprietary software; see [LICENSE.txt](LICENSE.txt).
+Created by [Laudari Sudip](https://github.com/Laudarisd). Source and support: [github.com/Laudarisd/vectra](https://github.com/Laudarisd/vectra). Vectra is proprietary software; see [LICENSE.txt](LICENSE.txt).

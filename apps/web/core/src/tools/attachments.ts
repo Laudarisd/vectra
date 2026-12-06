@@ -36,18 +36,21 @@ export function createAttachmentTools<TContext = unknown>(
       description: 'Read a bounded parsed-text chunk from an uploaded PDF/document by exact attachment name. This is the correct tool for uploaded files; scratch read_file is not.',
       schema: z.object({
         name: z.string().min(1).describe('Exact name returned by vectra_list_attachments.'),
+        page: z.number().int().min(1).optional().describe('Optional PDF page number. Reads that page using extracted page markers.'),
         start: z.number().int().min(0).optional().describe('Character offset, default 0.'),
         maxChars: z.number().int().min(1000).max(50000).optional().describe('Maximum characters to return, default 16000.')
       }),
-      execute: ({ name, start, maxChars }) => {
+      execute: ({ name, page, start, maxChars }) => {
         const file = attachments.find((item) => item.name === name);
         if (!file) throw new Error(`Attachment not found: ${String(name)}`);
-        const text = file.text || '';
+        const fullText = file.text || '';
+        const text = typeof page === 'number' ? pdfPageText(fullText, page) : fullText;
+        if (typeof page === 'number' && text === undefined) throw new Error(`PDF page ${page} was not found in extracted text for ${file.name}.`);
         if (!text) return `No extracted text is available for ${file.name}. A vision-capable model must inspect its image bytes.`;
         const offset = typeof start === 'number' ? Math.min(start, text.length) : 0;
         const limit = typeof maxChars === 'number' ? maxChars : 16000;
         const content = text.slice(offset, offset + limit);
-        return { name: file.name, start: offset, end: offset + content.length, totalCharacters: text.length, hasMore: offset + content.length < text.length, content };
+        return { name: file.name, ...(typeof page === 'number' ? { page } : {}), start: offset, end: offset + content.length, totalCharacters: text.length, hasMore: offset + content.length < text.length, content };
       }
     },
     {
@@ -71,7 +74,7 @@ export function createAttachmentTools<TContext = unknown>(
             const offset = text.toLowerCase().indexOf(needle, from);
             if (offset < 0) break;
             const start = Math.max(0, offset - 240);
-            results.push({ name: file.name, offset, excerpt: text.slice(start, Math.min(text.length, offset + needle.length + 520)).replace(/\s+/g, ' ').trim() });
+            results.push({ name: file.name, offset, ...pageAtOffset(text,offset), excerpt: text.slice(start, Math.min(text.length, offset + needle.length + 520)).replace(/\s+/g, ' ').trim() });
             from = offset + Math.max(needle.length, 1);
           }
           if (results.length >= limit) break;
@@ -80,4 +83,21 @@ export function createAttachmentTools<TContext = unknown>(
       }
     }
   ];
+}
+
+function pdfPageText(text: string, page: number): string | undefined {
+  const marker = new RegExp(`^\\[PDF PAGE ${page}\\]\\s*$`, 'm');
+  const match = marker.exec(text);
+  if (!match) return undefined;
+  const start = match.index + match[0].length;
+  const next = /^\[PDF PAGE \d+\]\s*$/gm;
+  next.lastIndex = start;
+  const following = next.exec(text);
+  return text.slice(start, following?.index ?? text.length).trim();
+}
+
+function pageAtOffset(text: string, offset: number): { page?: number } {
+  const markers = [...text.slice(0, offset).matchAll(/^\[PDF PAGE (\d+)\]\s*$/gm)];
+  const page = Number(markers.at(-1)?.[1]);
+  return page > 0 ? { page } : {};
 }

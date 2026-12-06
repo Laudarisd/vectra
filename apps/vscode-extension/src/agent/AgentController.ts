@@ -1,7 +1,7 @@
 // Beginner guide: Handles a ge nt co nt ro ll er responsibilities for Vectra.
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
-import { AgentAction, AgentMode, AgentRunRequest, AgentRunResult, Attachment, ChatMessage, EditProposal, Plan, SubagentEvent, TextProvider, TodoItem, WorkspaceContext } from '../types';
+import { AgentAction, AgentMode, AgentRunRequest, AgentRunResult, Attachment, ChatMessage, EditProposal, Plan, SubagentEvent, TextProvider, TodoItem, ToolActivity, WorkspaceContext } from '../types';
 import { ProviderManager } from '../providers/ProviderManager';
 import { AgentConfiguration, getConfig } from '../utils/config';
 import { truncateMiddle, estimateContextCharBudget, safeJson } from '../utils/text';
@@ -53,6 +53,7 @@ interface RunLoopOptions {
   onProposalsChanged?: () => void;
   /** Only fires on the Deep Agents harness -- classic runLoop's delegate_task is unaffected. */
   onSubagentEvent?: (event: SubagentEvent) => void;
+  onToolActivity?: (event: ToolActivity) => void;
 }
 
 /**
@@ -162,7 +163,8 @@ export class AgentController {
         onTodosChanged: request.onTodosChanged,
         onPlanChanged: request.onPlanChanged,
         onProposalsChanged: request.onProposalsChanged,
-        onSubagentEvent: request.onSubagentEvent
+        onSubagentEvent: request.onSubagentEvent,
+        onToolActivity: request.onToolActivity
       });
       return this.finish(message, [...proposalIds], workspaceMutations);
     }
@@ -201,6 +203,7 @@ export class AgentController {
     events.subscribe((event) => {
       if (event.type === 'deepagent.started') opts.onProgress?.('Planning the task and selecting the first safe action…');
       if (event.type === 'deepagent.tool.started' && typeof event.tool === 'string' && !event.tool.startsWith('vectra_')) {
+        opts.onToolActivity?.({ event: 'started', runId: String(event.runId || event.tool), tool: event.tool, input: event.input });
         opts.onProgress?.(describeDeepAgentTool(event.tool, event.input));
         // Deep Agents writes its checklist through the built-in write_todos
         // middleware. Mirror the tool input immediately instead of waiting for
@@ -208,9 +211,11 @@ export class AgentController {
         if (event.tool === 'write_todos') this.syncDeepTodos(event.input, opts.onTodosChanged);
       }
       if (event.type === 'deepagent.tool.finished' && typeof event.tool === 'string' && !event.tool.startsWith('vectra_')) {
+        opts.onToolActivity?.({ event: 'finished', runId: String(event.runId || event.tool), tool: event.tool, output: event.output });
         opts.onProgress?.(`Completed · ${deepToolLabel(event.tool)}${event.output ? ` · ${summarizeLogValue(event.output)}` : ''}`);
       }
       if (event.type === 'deepagent.tool.failed' && typeof event.tool === 'string') {
+        opts.onToolActivity?.({ event: 'failed', runId: String(event.runId || event.tool), tool: event.tool, error: summarizeLogValue(event.error) });
         opts.onProgress?.(`Failed · ${deepToolLabel(event.tool)} · ${summarizeLogValue(event.error)}`);
       }
       if (event.type === 'deepagent.delta' && typeof event.delta === 'string') opts.onProgress?.('Generating response…');

@@ -40,7 +40,7 @@
   const els = {
     messages: $('messages'), history: $('chatHistory'), historyPanel: $('historyPanel'), attachments: $('attachments'),
     prompt: $('prompt'), send: $('sendButton'), stop: $('stopButton'), attach: $('attachButton'),
-    clear: $('clearButton'), historyToggle: $('historyButton'), chatgpt: $('chatgptButton'), api: $('apiKeyButton'), local: $('localModelButton'), test: $('testButton'),
+    clear: $('clearButton'), historyToggle: $('historyButton'), chatgpt: $('chatgptButton'), claude: $('claudeButton'), api: $('apiKeyButton'), local: $('localModelButton'), test: $('testButton'),
     download: $('downloadModelButton'),
     settings: $('settingsButton'), dialog: $('settingsDialog'), runtime: $('runtimeInfo'),
     capability: $('capabilityInfo'), advanced: $('advancedSettingsButton'), support: $('supportButton'),
@@ -63,6 +63,7 @@
   els.historyToggle.addEventListener('click', () => setHistoryOpen(els.historyPanel.classList.contains('hidden')));
   els.api.addEventListener('click', () => vscode.postMessage({ type: 'setApiKey' }));
   els.chatgpt.addEventListener('click', () => vscode.postMessage({ type: 'connectChatGPT' }));
+  els.claude.addEventListener('click', () => vscode.postMessage({ type: 'connectClaude' }));
   els.local.addEventListener('click', () => vscode.postMessage({ type: 'selectLocalModel' }));
   els.test.addEventListener('click', () => vscode.postMessage({ type: 'testConnection' }));
   els.download.addEventListener('click', () => vscode.postMessage({ type: 'downloadModel' }));
@@ -151,6 +152,9 @@
     } else if (message.type === 'subagentUpdate') {
       handleSubagentEvent(message.subagent || {});
       renderMessages();
+    } else if (message.type === 'toolActivity') {
+      handleToolActivity(message.activity || {});
+      renderMessages();
     } else if (message.type === 'error') {
       pushActivityStep("Uh-oh, somethin' went sideways…");
       renderMessages();
@@ -184,9 +188,55 @@
   function pushActivityStep(text) {
     const role = activeSubagentRoles[activeSubagentRoles.length - 1];
     const last = activitySteps[activitySteps.length - 1];
+    // Structured lifecycle events already updated this tool row with its
+    // result. Keep the legacy progress callback for compatibility without
+    // rendering a duplicate "Completed" row beside it.
+    if (last?.tool && ((last.status === 'done' && text.startsWith('Completed ·')) || (last.status === 'failed' && text.startsWith('Failed ·')))) return;
     if (last && last.text === text && last.role === role) return;
     if (last) last.until = Date.now();
     activitySteps.push({ text, role, at: Date.now() });
+  }
+
+  function handleToolActivity(activity) {
+    if (!activity.runId || !activity.tool) return;
+    const existing = activitySteps.find((step) => step.runId === activity.runId);
+    if (activity.event === 'started') {
+      if (existing) return;
+      const last = activitySteps[activitySteps.length - 1];
+      if (last) last.until = Date.now();
+      activitySteps.push({
+        runId: activity.runId,
+        tool: activity.tool,
+        text: toolDisplayName(activity.tool),
+        input: safeActivityValue(activity.input),
+        role: activeSubagentRoles[activeSubagentRoles.length - 1],
+        at: Date.now(), status: 'active'
+      });
+      return;
+    }
+    if (!existing) return;
+    existing.until = Date.now();
+    existing.status = activity.event === 'failed' ? 'failed' : 'done';
+    existing.output = safeActivityValue(activity.event === 'failed' ? activity.error : activity.output);
+  }
+
+  function toolDisplayName(value) {
+    return String(value).replace(/^vectra_/, '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
+
+  function safeActivityValue(value) {
+    if (value == null || value === '') return '';
+    const secret = /token|secret|password|authorization|api.?key/i;
+    const seen = new WeakSet();
+    let text;
+    try {
+      text = typeof value === 'string' ? value : JSON.stringify(value, (key, item) => {
+        if (secret.test(key)) return '[redacted]';
+        if (item && typeof item === 'object') { if (seen.has(item)) return '[circular]'; seen.add(item); }
+        return item;
+      }, 2);
+    } catch { text = String(value); }
+    return text.length > 2400 ? `${text.slice(0, 2400)}\n… output shortened` : text;
   }
 
   /** Tracks which role subagent (if any) is currently active so subsequent
@@ -348,6 +398,8 @@
     if (state.busy) {
       const card = document.createElement('article');
       card.className = 'message assistant activity-message';
+      card.setAttribute('aria-live', 'polite');
+      card.setAttribute('aria-busy', 'true');
       const meta = document.createElement('div');
       meta.className = 'message-meta';
       meta.append(...agentIdentity(true));
@@ -648,8 +700,9 @@
         log.appendChild(buildActivityGroup(role, group, isLastGroup, complete));
       } else {
         group.forEach((step, i) => {
-          const isLast = !complete && isLastGroup && i === group.length - 1;
-          log.appendChild(activityStepRow(step, isLast ? 'active' : 'done', isLast ? null : '✓'));
+          const isLast = !complete && isLastGroup && i === group.length - 1 && step.status !== 'done' && step.status !== 'failed';
+          const status = step.status === 'failed' ? 'failed' : isLast ? 'active' : 'done';
+          log.appendChild(activityStepRow(step, status, status === 'active' ? null : status === 'failed' ? '!' : '✓'));
         });
       }
       index = end;
@@ -692,6 +745,7 @@
       icon.className = 'activity-spinner';
     }
     const label = document.createElement('span');
+    label.className = 'activity-label';
     label.textContent = step.text;
     row.append(icon, label);
     // Timed like a timeline: finished steps show how long they took, the
@@ -708,7 +762,26 @@
       }
       row.appendChild(time);
     }
+    if (step.input || step.output) {
+      const details = document.createElement('details');
+      details.className = 'activity-detail';
+      const summary = document.createElement('summary');
+      summary.textContent = step.output ? (status === 'failed' ? 'Error' : 'Input & result') : 'Input';
+      details.appendChild(summary);
+      if (step.input) details.appendChild(activityCode('Input', step.input));
+      if (step.output) details.appendChild(activityCode(status === 'failed' ? 'Error' : 'Result', step.output));
+      row.appendChild(details);
+    }
     return row;
+  }
+
+  function activityCode(title, value) {
+    const wrap = document.createElement('div');
+    wrap.className = 'activity-code';
+    const heading = document.createElement('span'); heading.textContent = title;
+    const pre = document.createElement('pre'); pre.textContent = value;
+    wrap.append(heading, pre);
+    return wrap;
   }
 
   /** Sub-second steps show no time at all; the badge only appears once a step has taken a while. */

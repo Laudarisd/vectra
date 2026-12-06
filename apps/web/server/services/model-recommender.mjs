@@ -18,11 +18,13 @@ export function effectiveBudgetMiB(hw) {
  */
 export function recommendCatalogEntries(hw, catalog, limit = 6) {
   const budget = effectiveBudgetMiB(hw);
+  const maxParameters = recommendedModelParametersB(hw);
   const fits = catalog.filter((entry) => {
     const requirement = budget.source === 'vram' ? entry.minVramMiB : entry.minRamMiB;
-    return requirement <= budget.mib;
+    return requirement <= budget.mib && entry.paramCount <= maxParameters;
   });
   return fits
-    .sort((left, right) => right.paramCount - left.paramCount)
+    .sort((left, right) => Number(right.kind === 'llm') - Number(left.kind === 'llm') || right.paramCount - left.paramCount)
     .slice(0, limit);
 }
+import { recommendedModelParametersB } from '../memory/model-memory-policy.mjs';

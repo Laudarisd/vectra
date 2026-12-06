@@ -10,7 +10,7 @@ const execFileAsync = promisify(execFile);
 
 export async function extractPdfTextFromPath(filePath: string): Promise<string> {
   const native = await tryPdfToText(filePath);
-  if (isMeaningfulText(native)) return normalizeExtractedText(native);
+  if (isMeaningfulText(native)) return formatPdfPages(native);
   const bytes = await fs.readFile(filePath);
   return extractPdfTextFallback(bytes);
 }
@@ -18,7 +18,7 @@ export async function extractPdfTextFromPath(filePath: string): Promise<string> 
 export async function extractPdfTextFromBuffer(bytes: Uint8Array): Promise<string> {
   return withTempFile('.pdf', bytes, async (filePath) => {
     const native = await tryPdfToText(filePath);
-    if (isMeaningfulText(native)) return normalizeExtractedText(native);
+    if (isMeaningfulText(native)) return formatPdfPages(native);
     return extractPdfTextFallback(bytes);
   });
 }
@@ -84,9 +84,19 @@ function extractPdfTextFallback(bytes: Uint8Array): string {
 
 async function tryPdfToText(filePath: string): Promise<string> {
   try {
-    const { stdout } = await execFileAsync('pdftotext', ['-layout', '-enc', 'UTF-8', filePath, '-'], { maxBuffer: 20 * 1024 * 1024, timeout: 45_000 });
+    // Large reports can legitimately produce tens of MiB of text. Keep the
+    // extraction bounded, but do not truncate at the former 20 MiB ceiling.
+    const { stdout } = await execFileAsync('pdftotext', ['-layout', '-enc', 'UTF-8', filePath, '-'], { maxBuffer: 64 * 1024 * 1024, timeout: 120_000 });
     return stdout || '';
   } catch { return ''; }
+}
+
+/** Keep form-feed page boundaries as explicit evidence for citations and page reads. */
+export function formatPdfPages(text: string): string {
+  return String(text || '').split('\f').map((page, index) => {
+    const normalized = normalizeExtractedText(page);
+    return normalized ? `[PDF PAGE ${index + 1}]\n${normalized}` : '';
+  }).filter(Boolean).join('\n\n');
 }
 
 function collectTextOperators(source: string, output: string[]): void {
@@ -152,12 +162,20 @@ export async function renderPdfPagesFromBuffer(bytes: Uint8Array, sourceName = '
   return withTempFile('.pdf', bytes, async (pdfPath) => {
     const dir = path.dirname(pdfPath); const prefix = path.join(dir, 'page');
     try {
-      await execFileAsync('pdftoppm', ['-png', '-f', '1', '-l', String(maxPages), '-r', '120', pdfPath, prefix], { maxBuffer: 4 * 1024 * 1024, timeout: 90_000 });
+      const totalPages = await pdfPageCount(pdfPath);
+      const selectedPages = selectPdfPages(totalPages || maxPages, maxPages);
+      // Render a balanced sample across oversized/scanned PDFs. Rendering only
+      // pages 1..6 made conclusions about later sections look more complete
+      // than the visual evidence really was.
+      for (const pageNumber of selectedPages) {
+        await execFileAsync('pdftoppm', ['-png', '-f', String(pageNumber), '-l', String(pageNumber), '-singlefile', '-r', '120', pdfPath, `${prefix}-${pageNumber}`], { maxBuffer: 4 * 1024 * 1024, timeout: 45_000 });
+      }
       const names = (await fs.readdir(dir)).filter((name) => /^page-\d+\.png$/i.test(name)).sort((a,b)=>numericPage(a)-numericPage(b));
       const pages: RenderedPdfPage[] = [];
-      for (const [index, name] of names.slice(0, maxPages).entries()) {
+      for (const name of names.slice(0, maxPages)) {
+        const pageNumber = numericPage(name);
         const data = await fs.readFile(path.join(dir, name));
-        pages.push({ name: `${sourceName} · page ${index + 1}`, mime: 'image/png', base64: data.toString('base64'), size: data.length });
+        pages.push({ name: `${sourceName} · page ${pageNumber}`, mime: 'image/png', base64: data.toString('base64'), size: data.length });
       }
       if (pages.length) return pages;
     } catch { /* continue */ }
@@ -171,6 +189,26 @@ export async function renderPdfPagesFromBuffer(bytes: Uint8Array, sourceName = '
     }
     return [];
   });
+}
+
+async function pdfPageCount(pdfPath: string): Promise<number> {
+  try {
+    const { stdout } = await execFileAsync('pdfinfo', [pdfPath], { timeout: 15_000, maxBuffer: 2 * 1024 * 1024 });
+    return Math.max(0, Number(stdout.match(/^Pages:\s+(\d+)/mi)?.[1]) || 0);
+  } catch { return 0; }
+}
+
+export function selectPdfPages(totalPages: number, maxPages: number): number[] {
+  const total = Math.max(0, Math.floor(totalPages));
+  const limit = Math.max(0, Math.min(total, Math.floor(maxPages)));
+  if (!limit) return [];
+  if (limit >= total) return Array.from({ length: total }, (_, index) => index + 1);
+  if (limit === 1) return [1];
+  const selected = new Set<number>([1, total]);
+  for (let index = 1; selected.size < limit; index++) {
+    selected.add(1 + Math.round(index * (total - 1) / (limit - 1)));
+  }
+  return [...selected].sort((left, right) => left - right).slice(0, limit);
 }
 
 function numericPage(name:string):number { return Number(name.match(/(\d+)/)?.[1] || 0); }

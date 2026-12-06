@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.2.5
+
+### Faster, cooler local models
+
+- Replaced the fixed 8B recommendation with memory-aware model selection that favors laptop-friendly models and leaves headroom for the OS and editor.
+- Added dynamic CPU, GPU, context, KV-cache, and concurrency profiles to reduce heat and memory pressure while keeping generation responsive.
+
+### Better document handling
+
+- Improved large-PDF processing with balanced page sampling, page-aware evidence, bounded OCR work, and lower peak image memory in both products.
+
+### Live activity and history
+
+- Added a Vectra-styled animated working state, connected activity timeline, tool durations, failures, and expandable redacted tool inputs/results.
+- Completed work logs remain inspectable, and Vectra Web now preserves them with local chat history.
+
+### Connections and usability
+
+- Added the dedicated Claude API connection alongside Continue with ChatGPT and existing providers.
+- Added one-command Bash and Windows launchers for building the extension and running Vectra Web.
+- Updated Vectra identity responses to credit creator Laudari Sudip and link the official GitHub repository.
+
 ## 1.2.4
 
 ### New: Continue with ChatGPT

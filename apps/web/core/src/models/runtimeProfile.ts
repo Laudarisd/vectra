@@ -46,10 +46,8 @@ export function buildLlamaRuntimeProfile(input: LlamaRuntimeProfileInput): Llama
   const hasGpu = input.deviceMode !== 'cpu' && input.hardware.gpus.length > 0;
   const resident = hasGpu && vramGiB > 0 && modelGiB <= vramGiB * 0.78;
   const mode: LlamaRuntimeMode = resident ? 'gpu-resident' : hasGpu ? 'hybrid' : 'cpu';
-  const ceiling = mode === 'gpu-resident' ? 16_384 : 8_192;
-  const memoryTight = modelGiB > ramGiB * 0.55;
-  const contextSize = Math.max(2_048, Math.min(input.requestedContextSize, memoryTight ? 4_096 : ceiling));
-  const threads = resolveThreadCount(input);
+  const memory = planLocalModelMemory({ hardware: input.hardware, modelBytes: input.modelBytes, requestedContextSize: input.requestedContextSize, residentOnGpu: resident, explicitThreads: input.cpuThreads, threadProfile: input.threadProfile });
+  const { contextSize, threads } = memory;
   const args = ['-c', String(contextSize), '-t', String(threads), '-tb', String(threads)];
 
   add(args, input.supportedFlags, '--fit', 'on');
@@ -57,16 +55,16 @@ export function buildLlamaRuntimeProfile(input: LlamaRuntimeProfileInput): Llama
   args.push('--split-mode', input.splitMode);
   add(args, input.supportedFlags, '--flash-attn', 'auto');
   add(args, input.supportedFlags, '--parallel', '1');
+  add(args, input.supportedFlags, '--batch-size', String(memory.batchSize));
+  add(args, input.supportedFlags, '--ubatch-size', String(memory.microBatchSize));
   add(args, input.supportedFlags, '--cache-prompt');
   add(args, input.supportedFlags, '--cache-reuse', '256');
   add(args, input.supportedFlags, '--jinja');
   add(args, input.supportedFlags, '--spec-type', 'ngram-cache');
   add(args, input.supportedFlags, '--metrics');
 
-  if (mode !== 'gpu-resident') {
-    add(args, input.supportedFlags, '--cache-type-k', 'q8_0');
-    add(args, input.supportedFlags, '--cache-type-v', 'q8_0');
-  }
+  add(args, input.supportedFlags, '--cache-type-k', memory.cacheType);
+  add(args, input.supportedFlags, '--cache-type-v', memory.cacheType);
   if (input.cpuMoe && input.supportedFlags.has('--cpu-moe')) args.push('--cpu-moe');
   if (input.noMmap) args.push('--no-mmap');
 
@@ -74,7 +72,7 @@ export function buildLlamaRuntimeProfile(input: LlamaRuntimeProfileInput): Llama
     mode,
     contextSize,
     args,
-    summary: `${mode}; model ${modelGiB.toFixed(1)} GiB, VRAM ${vramGiB.toFixed(1)} GiB, RAM ${ramGiB.toFixed(1)} GiB, context ${contextSize}, threads ${threads}`
+    summary: `${mode}; ${memory.pressure} memory pressure; model ${modelGiB.toFixed(1)} GiB, usable memory ${(memory.usableMemoryMiB / 1024).toFixed(1)} GiB, VRAM ${vramGiB.toFixed(1)} GiB, RAM ${ramGiB.toFixed(1)} GiB, context ${contextSize}, threads ${threads}`
   };
 }
 
@@ -83,28 +81,12 @@ export function buildLlamaRuntimeProfile(input: LlamaRuntimeProfileInput): Llama
  * processing and generation, which is what pegs CPU and heats up the machine
  * on any local run regardless of model size -- Vectra never leaves this unset.
  *
- * 'auto' pins threads to the performance-core count on hybrid CPUs (Apple
- * Silicon): that's simultaneously the fastest option (E-cores are slow for
- * matmul-heavy inference and barely help) and the coolest one that still
- * gets full P-core throughput, since the E-cores stay free for the OS/editor.
+ * 'auto' uses about two thirds of the performance cores on hybrid CPUs (Apple
+ * Silicon), reducing sustained power while leaving headroom for the OS/editor.
  * On non-hybrid CPUs, where that split is unknown, it falls back to leaving
  * two logical cores free. 'performance'/'efficiency' are explicit, opt-in
  * trade-offs for machines this heuristic doesn't fit well.
  */
-function resolveThreadCount(input: LlamaRuntimeProfileInput): number {
-  if (input.cpuThreads && input.cpuThreads > 0) return input.cpuThreads;
-  const { cpuCores, performanceCores } = input.hardware;
-  switch (input.threadProfile) {
-    case 'performance':
-      return Math.max(1, cpuCores);
-    case 'efficiency':
-      return Math.max(1, Math.ceil((performanceCores ?? cpuCores) / 2));
-    case 'auto':
-    default:
-      return Math.max(1, performanceCores ?? cpuCores - 2);
-  }
-}
-
 export function parseLlamaServerFlags(help: string): Set<string> {
   return new Set(help.match(/--[a-z][a-z0-9-]*/gi) ?? []);
 }
@@ -114,3 +96,4 @@ function add(args: string[], supported: ReadonlySet<string>, flag: string, value
   args.push(flag);
   if (value !== undefined) args.push(value);
 }
+import { planLocalModelMemory } from '../memory/LocalModelMemoryPolicy';

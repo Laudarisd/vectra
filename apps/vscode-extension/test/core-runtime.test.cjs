@@ -362,6 +362,11 @@ test('shared tool catalog and factories serve extension and web adapters', async
   assert.deepEqual(await attachments[1].execute({ name: 'notes.txt' }, {}), {
     name: 'notes.txt', start: 0, end: 11, totalCharacters: 11, hasMore: false, content: 'shared text'
   });
+  const pdfTools = createAttachmentTools([{ name: 'large.pdf', kind: 'pdf', text: '[PDF PAGE 1]\nopening\n\n[PDF PAGE 87]\ncritical result' }]);
+  const page = await pdfTools.find((item) => item.name === 'vectra_read_attachment').execute({ name: 'large.pdf', page: 87 }, {});
+  assert.equal(page.content, 'critical result');
+  const pageSearch = await pdfTools.find((item) => item.name === 'vectra_search_attachments').execute({ query: 'critical' }, {});
+  assert.equal(pageSearch.results[0].page, 87);
 });
 
 // Deep runs are unbounded unless the user opts into an explicit cap; every

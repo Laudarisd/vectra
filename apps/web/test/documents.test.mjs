@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDocx, buildPdf, extractDocxText, extractPdfText, artifactForRequest } from '../server/services/documents.mjs';
-import { renderPdfForVision } from '../server/services/pdf-renderer.mjs';
+import { renderPdfForVision, selectPdfPages } from '../server/services/pdf-renderer.mjs';
 
 test('web document codec round-trips DOCX text', () => {
   const bytes=buildDocx('Hello Vectra DOCX\nSecond line','Demo');
@@ -14,6 +14,10 @@ test('web document codec extracts generated PDF text', async () => {
   const bytes=buildPdf('Hello Vectra PDF\nSecond line','Demo');
   assert.match(bytes.subarray(0,8).toString('latin1'),/^%PDF-/);
   assert.match(await extractPdfText(bytes),/Hello Vectra PDF/);
+});
+
+test('large PDF visual sampling covers beginning, middle, and end', () => {
+  assert.deepEqual(selectPdfPages(100,6),[1,21,41,60,80,100]);
 });
 
 test('portable PDF inspector skips vision rendering when native text is usable', async () => {

@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildDocx, buildPdf } = require('../build/documents/DocumentCodec.js');
-const { extractDocxTextFromBuffer, extractPdfTextFromBuffer } = require('../build/documents/DocumentExtractor.js');
+const { extractDocxTextFromBuffer, extractPdfTextFromBuffer, formatPdfPages, selectPdfPages } = require('../build/documents/DocumentExtractor.js');
 const { parseAttachmentBytes } = require('../build/documents/AttachmentParser.js');
 
 test('Vectra creates a DOCX that can be parsed back into text', async () => {
@@ -18,6 +18,11 @@ test('Vectra creates a PDF that yields readable text', async () => {
   assert.match(Buffer.from(bytes).subarray(0,8).toString('latin1'), /^%PDF-/);
   const text = await extractPdfTextFromBuffer(bytes);
   assert.match(text, /Hello Vectra PDF/);
+});
+
+test('large PDF helpers preserve page evidence and sample the whole document', () => {
+  assert.equal(formatPdfPages('First page\fMiddle page\fLast page'), '[PDF PAGE 1]\nFirst page\n\n[PDF PAGE 2]\nMiddle page\n\n[PDF PAGE 3]\nLast page');
+  assert.deepEqual(selectPdfPages(100, 6), [1, 21, 41, 60, 80, 100]);
 });
 
 test('attachment parser preserves TXT and Markdown as model-ready text', async () => {

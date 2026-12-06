@@ -31,12 +31,16 @@ export class ChatHistoryStore {
         role TEXT NOT NULL,
         content TEXT NOT NULL,
         artifacts_json TEXT NOT NULL DEFAULT '[]',
+        activity_json TEXT NOT NULL DEFAULT '[]',
         created_at INTEGER NOT NULL,
         UNIQUE(conversation_id, position)
       );
       CREATE INDEX IF NOT EXISTS idx_conversations_updated ON conversations(updated_at DESC);
       CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, position);
     `);
+    // Existing installs keep their chat database; add the new optional work-log
+    // column in place instead of rebuilding or deleting any history.
+    try { this.db.exec("ALTER TABLE messages ADD COLUMN activity_json TEXT NOT NULL DEFAULT '[]'"); } catch {}
     this.upsertConversation = this.db.prepare(`
       INSERT INTO conversations (id, title, provider, model, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?)
@@ -48,8 +52,8 @@ export class ChatHistoryStore {
     `);
     this.deleteMessages = this.db.prepare('DELETE FROM messages WHERE conversation_id = ?');
     this.insertMessage = this.db.prepare(`
-      INSERT INTO messages (conversation_id, position, role, content, artifacts_json, created_at)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO messages (conversation_id, position, role, content, artifacts_json, activity_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
   }
 
@@ -80,7 +84,7 @@ export class ChatHistoryStore {
     if (!conversation) return shared;
     if (shared && shared.updatedAt > conversation.updatedAt) return shared;
     const rows = this.db.prepare(`
-      SELECT role, content, artifacts_json AS artifactsJson, created_at AS createdAt
+      SELECT role, content, artifacts_json AS artifactsJson, activity_json AS activityJson, created_at AS createdAt
       FROM messages WHERE conversation_id = ? ORDER BY position
     `).all(id);
     const saved = {
@@ -89,6 +93,7 @@ export class ChatHistoryStore {
         role: row.role,
         content: row.content,
         artifacts: safeJsonArray(row.artifactsJson),
+        activityLog: safeJsonArray(row.activityJson),
         createdAt: row.createdAt
       }))
     };
@@ -106,7 +111,7 @@ export class ChatHistoryStore {
       this.upsertConversation.run(id, title, cleanField(input.provider, 80), cleanField(input.model, 240), existing?.createdAt || now, now);
       this.deleteMessages.run(id);
       messages.forEach((message, position) => {
-        this.insertMessage.run(id, position, message.role, message.content, JSON.stringify(message.artifacts), message.createdAt || now);
+        this.insertMessage.run(id, position, message.role, message.content, JSON.stringify(message.artifacts), JSON.stringify(message.activityLog), message.createdAt || now);
       });
       this.db.exec('COMMIT');
     } catch (error) {
@@ -176,6 +181,7 @@ function sanitizeMessages(value) {
     role: message?.role === 'assistant' ? 'assistant' : 'user',
     content: String(message?.content || '').slice(0, 4_000_000),
     artifacts: sanitizeArtifacts(message?.artifacts),
+    activityLog: sanitizeActivity(message?.activityLog),
     createdAt: Number(message?.createdAt) || Date.now()
   }));
 }
@@ -190,6 +196,21 @@ function sanitizeArtifacts(value) {
     view: artifact?.view === 'image' ? 'image' : undefined,
     title: cleanField(artifact?.title || '', 240),
     boxes: Array.isArray(artifact?.boxes) ? artifact.boxes.slice(0, 50) : undefined
+  }));
+}
+
+function sanitizeActivity(value) {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 200).map((step) => ({
+    runId: cleanField(step?.runId || '', 160),
+    tool: cleanField(step?.tool || '', 160),
+    text: cleanField(step?.text || 'Activity', 500),
+    role: cleanField(step?.role || '', 80),
+    status: ['active', 'done', 'failed'].includes(step?.status) ? step.status : 'done',
+    input: String(step?.input || '').slice(0, 2400),
+    output: String(step?.output || '').slice(0, 2400),
+    at: Number(step?.at) || 0,
+    until: Number(step?.until) || 0
   }));
 }
 

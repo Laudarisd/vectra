@@ -270,6 +270,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         case 'connectChatGPT':
           await vscode.commands.executeCommand('vectra.connectChatGPT');
           break;
+        case 'connectClaude':
+          await vscode.commands.executeCommand('vectra.connectClaude');
+          break;
         case 'selectLocalModel':
           await vscode.commands.executeCommand('vectra.selectLocalModel');
           break;
@@ -390,7 +393,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           onTodosChanged: (todos) => events.emit({ type: 'ui.todos', todos }),
           onPlanChanged: (plan) => events.emit({ type: 'ui.plan', plan }),
           onProposalsChanged: () => void this.postState(),
-          onSubagentEvent: (subagent) => events.emit({ type: 'ui.subagent', subagent })
+          onSubagentEvent: (subagent) => events.emit({ type: 'ui.subagent', subagent }),
+          onToolActivity: (activity) => events.emit({ type: 'ui.toolActivity', activity })
         });
       }, this.abortController.signal);
       this.session.addMessage({
@@ -533,6 +537,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       case 'ui.subagent':
         void this.post({ type: 'subagentUpdate', subagent: event.subagent });
         break;
+      case 'ui.toolActivity':
+        void this.post({ type: 'toolActivity', activity: event.activity });
+        break;
     }
   }
 
@@ -545,7 +552,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; img-src ${webview.cspSource} data:; script-src 'nonce-${nonce}';"/><link rel="stylesheet" href="${style}"/><title>Vectra</title></head><body data-theme="${theme}">
 <main id="app">
 <header class="topbar"><div class="brand-wrap"><img class="brand-icon" src="${icon}" alt=""/><span class="brand">Vectra</span></div><button id="settingsButton" class="settings-button" title="Vectra settings" aria-label="Vectra settings">⚙</button></header>
-<section class="connection-bar"><button id="chatgptButton" class="connection-button" title="Use your ChatGPT plan">ChatGPT</button><button id="apiKeyButton" class="connection-button">API Key</button><button id="localModelButton" class="connection-button">Local Model</button><button id="testButton" class="connection-button">Test</button><button id="downloadModelButton" class="connection-button">Download</button></section>
+<section class="connection-bar"><button id="chatgptButton" class="connection-button" title="Use your ChatGPT plan">ChatGPT</button><button id="claudeButton" class="connection-button" title="Connect Claude with an official Anthropic API key">Claude</button><button id="apiKeyButton" class="connection-button">API Key</button><button id="localModelButton" class="connection-button">Local Model</button><button id="testButton" class="connection-button">Test</button><button id="downloadModelButton" class="connection-button">Download</button></section>
 <nav class="modes"><button class="mode active" data-mode="agent">Agent</button><button class="mode" data-mode="ask">Ask</button><button class="mode" data-mode="selection">Check Selection</button></nav>
 <section id="messages" class="messages" aria-live="polite"></section>
 <section class="composer-wrap"><div id="historyPanel" class="history-panel hidden"><div class="history-title">Local history</div><div id="chatHistory" class="chat-history"></div></div><div id="attachments" class="attachment-list"></div><textarea id="prompt" rows="3" placeholder="Ask Vectra…"></textarea><div class="composer-actions"><div class="left-actions"><button id="attachButton" class="secondary">＋ File</button><button id="clearButton" class="secondary">New Chat</button><button id="historyButton" class="secondary" title="Show saved local chats" aria-expanded="false" aria-controls="historyPanel">History</button></div><button id="sendButton" class="primary">Send</button><button id="stopButton" class="danger hidden">Stop</button></div></section>

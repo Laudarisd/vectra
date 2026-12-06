@@ -130,6 +130,7 @@ export interface EditProposal {
 }
 
 export interface SubagentEvent { event: 'started' | 'finished' | 'failed'; role: string; description?: string; error?: string }
-export interface AgentRunRequest { mode: AgentMode; userText: string; history: ChatMessage[]; attachments?: Attachment[]; onProgress?: (message: string) => void; onDelta?: (delta: string) => void; onThinking?: (delta: string) => void; onTodosChanged?: (todos: TodoItem[]) => void; onPlanChanged?: (plan: Plan) => void; onProposalsChanged?: () => void; onSubagentEvent?: (event: SubagentEvent) => void; signal?: AbortSignal }
+export interface ToolActivity { event: 'started' | 'finished' | 'failed'; runId: string; tool: string; input?: unknown; output?: unknown; error?: string }
+export interface AgentRunRequest { mode: AgentMode; userText: string; history: ChatMessage[]; attachments?: Attachment[]; onProgress?: (message: string) => void; onDelta?: (delta: string) => void; onThinking?: (delta: string) => void; onTodosChanged?: (todos: TodoItem[]) => void; onPlanChanged?: (plan: Plan) => void; onProposalsChanged?: () => void; onSubagentEvent?: (event: SubagentEvent) => void; onToolActivity?: (event: ToolActivity) => void; signal?: AbortSignal }
 export interface AgentRunResult { text: string; proposals: EditProposal[] }
 export interface WorkspaceContext { workspaceFolders: string[]; workspaceOverview?: string; activeFile?: string; activeLanguage?: string; activeFileContent?: string; selectionText?: string; selectionStartLine?: number; selectionEndLine?: number; openFiles: string[]; diagnostics: string[]; projectInstructions?: string }

@@ -64,7 +64,7 @@ async function renderPdfPages(file,{renderImages=true}={}){
     `Pages: ${rendered.totalPages}`,
     `Inspected pages: ${rendered.processedPages}/${rendered.totalPages}`,
     `Pages requiring vision OCR: ${rendered.visualPages}`,
-    ...(rendered.truncated?[`Warning: inspection limited to the first ${rendered.processedPages} pages.`]:[])
+    ...(rendered.truncated?[`Warning: visual inspection sampled ${rendered.processedPages} of ${rendered.totalPages} pages across the whole document. Uninspected pages must not be described as visually verified.`,`Visually inspected page numbers: ${rendered.selectedPages.join(', ')}`]:[])
   ];
   const nativeBody=String(file.text||'').replace(/^\[PDF DOCUMENT METADATA\]\n[\s\S]*?\n\n\[PAGE ANALYSIS\]\n[\s\S]*?\n\n/,'');
   file.text=`[PDF DOCUMENT METADATA]\n${metadata.join('\n')}\n\n[PAGE ANALYSIS]\n${pageSummary}\n\n${nativeBody}`.trim();

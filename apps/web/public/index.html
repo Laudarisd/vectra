@@ -58,7 +58,7 @@
       <label>Model source
         <select id="settingsProvider">
           <option value="openai">OpenAI API</option>
-          <option value="anthropic">Anthropic API</option>
+          <option value="anthropic">Claude (Anthropic API key)</option>
           <option value="gemini">Google Gemini API</option>
           <option value="openaiCompatible">Local API (remote/self-hosted)</option>
           <option value="localAuto">Auto-detect models on this PC</option>
@@ -70,6 +70,11 @@
       <div id="apiFields">
         <div class="settings-subtitle">Your key stays in this browser session. Available models appear in the model box after you save it.</div>
         <label>API key<input id="apiKey" type="password" autocomplete="off" placeholder="Paste your API key" /></label>
+        <div id="claudeConnectHelp" class="settings-hint" hidden>
+          <strong>Connect Claude safely</strong>
+          <span>Claude app subscriptions and API usage are separate. Create a key in the official Anthropic Console, then paste it above.</span>
+          <a class="ghost button-link" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Get Anthropic API key ↗</a>
+        </div>
         <div id="localApiFields" hidden>
           <label>Remote host<input id="localApiBaseUrl" type="url" autocomplete="off" placeholder="https://your-server.example/v1" /></label>
           <span class="field-help">OpenAI-compatible base URL; include <code>/v1</code> when required.</span>
@@ -100,9 +105,9 @@
           <label>Vision projector (optional)<div class="path-row"><input id="localMmprojPath" type="text" placeholder="Auto-detect mmproj*.gguf beside model" /><button id="chooseMmproj" type="button" class="ghost">Choose mmproj</button></div></label>
           <label>llama-server executable<div class="path-row"><input id="localServerPath" type="text" placeholder="Auto-detect llama-server on PATH" /><button id="chooseLlamaServer" type="button" class="ghost">Choose server</button></div></label>
           <div class="settings-grid two"><label>Device<select id="localDevice"><option value="auto">Auto</option><option value="gpu">GPU</option><option value="cpu">CPU</option></select></label><label>Detected GPUs<span id="localGpuInfo" class="field-help">—</span></label></div>
-          <div class="settings-grid four"><label>Port<input id="localPort" type="number" min="1024" max="65535" value="8080" /></label><label>Context<input id="localContext" type="number" min="1024" max="1048576" value="16384" /></label><label>GPU layers<input id="localGpuLayers" type="text" value="auto" /></label><label>Split mode<select id="localSplitMode"><option value="layer">layer</option><option value="none">none</option><option value="row">row</option><option value="tensor">tensor</option></select></label></div>
+          <div class="settings-grid four"><label>Port<input id="localPort" type="number" min="1024" max="65535" value="8080" /></label><label>Context<input id="localContext" type="number" min="1024" max="1048576" value="8192" /></label><label>GPU layers<input id="localGpuLayers" type="text" value="auto" /></label><label>Split mode<select id="localSplitMode"><option value="layer">layer</option><option value="none">none</option><option value="row">row</option><option value="tensor">tensor</option></select></label></div>
           <div class="settings-grid two"><label>Load timeout<input id="localTimeout" type="number" min="30" max="7200" value="3600" /></label><label>Extra arguments<input id="localExtraArgs" type="text" /></label></div>
-          <div class="settings-grid two"><label>CPU thread profile<select id="localThreadProfile"><option value="auto">Auto (fast, stays cool)</option><option value="performance">Performance (all cores)</option><option value="efficiency">Efficiency (quietest)</option></select></label><label>Threads override<input id="localThreads" type="number" min="0" max="256" value="0" placeholder="0 = use profile" /></label></div>
+          <div class="settings-grid two"><label>CPU thread profile<select id="localThreadProfile"><option value="auto">Balanced (recommended)</option><option value="performance">Performance (hotter)</option><option value="efficiency">Efficiency (quietest)</option></select></label><label>Threads override<input id="localThreads" type="number" min="0" max="256" value="0" placeholder="0 = use profile" /></label></div>
           <div class="checkbox-row"><label class="check-label"><input id="localCpuMoe" type="checkbox" /> Keep MoE weights on CPU</label><label class="check-label"><input id="localNoMmap" type="checkbox" /> Disable mmap</label></div>
           <details><summary>Runtime logs</summary><pre id="localLogs">No logs yet.</pre></details>
         </details>

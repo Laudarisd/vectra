@@ -14,12 +14,13 @@ export async function renderPdfForVision(bytes,{dpi=200,maxPages=60,renderImages
   try{
     const metadata=await readMetadata(document);
     const pageLimit=Math.min(document.numPages,Math.max(1,maxPages));
+    const selectedPages=selectPdfPages(document.numPages,pageLimit);
     const pages=[];
     const pageAnalysis=[];
     const nativePages=[];
 
     // Sequential page inspection keeps memory stable for long or drawing-heavy PDFs.
-    for(let pageNumber=1;pageNumber<=pageLimit;pageNumber++){
+    for(const pageNumber of selectedPages){
       const page=await document.getPage(pageNumber);
       const analysis=await inspectPage(page,pageNumber);
       pageAnalysis.push(analysis);
@@ -35,6 +36,7 @@ export async function renderPdfForVision(bytes,{dpi=200,maxPages=60,renderImages
       metadata,
       totalPages:document.numPages,
       processedPages:pageLimit,
+      selectedPages,
       visualPages:pageAnalysis.filter(page=>page.needsVlm).length,
       truncated:pageLimit<document.numPages,
       nativeText:nativePages.join('\n\n'),
@@ -42,6 +44,24 @@ export async function renderPdfForVision(bytes,{dpi=200,maxPages=60,renderImages
       pages
     };
   }finally{await task.destroy()}
+}
+
+/**
+ * Cover the beginning, middle, and end of oversized PDFs instead of silently
+ * inspecting only the first pages. The returned numbers stay sorted and are
+ * deterministic, which keeps OCR caches and tests stable.
+ */
+export function selectPdfPages(totalPages,maxPages){
+  const total=Math.max(0,Math.floor(Number(totalPages)||0));
+  const limit=Math.max(0,Math.min(total,Math.floor(Number(maxPages)||0)));
+  if(!limit)return[];
+  if(limit>=total)return Array.from({length:total},(_,index)=>index+1);
+  if(limit===1)return[1];
+  const selected=new Set([1,total]);
+  for(let index=1;selected.size<limit;index++){
+    selected.add(1+Math.round(index*(total-1)/(limit-1)));
+  }
+  return[...selected].sort((left,right)=>left-right).slice(0,limit);
 }
 
 /** Render one specific page (1-based) on demand, regardless of its native-text classification.

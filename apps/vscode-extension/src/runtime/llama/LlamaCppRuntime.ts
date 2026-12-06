@@ -411,7 +411,7 @@ export class LlamaCppRuntime implements vscode.Disposable {
       items.push({
         label: `$(star-full) ${best.label}`,
         description: `Recommended · ${best.family} · ${best.paramCount}B · ${formatBytes(best.sizeBytes)}`,
-        detail: `Largest model that runs fully on your hardware${hardware ? ` (${hardware})` : ''}`,
+        detail: `Balanced for speed, memory use, and laptop temperature${hardware ? ` (${hardware})` : ''}`,
         entry: best
       });
     }
@@ -424,7 +424,7 @@ export class LlamaCppRuntime implements vscode.Disposable {
       items.push(...vlmEntries.map(toCatalogPickItem));
     }
     if (hybrid.length) {
-      items.push({ label: 'Larger models (hybrid GPU + RAM, slower)', kind: vscode.QuickPickItemKind.Separator });
+      items.push({ label: 'Quality-first models (more memory, heat, and power)', kind: vscode.QuickPickItemKind.Separator });
       items.push(...hybrid.map(toCatalogPickItem));
     }
     items.push({ label: '', kind: vscode.QuickPickItemKind.Separator });

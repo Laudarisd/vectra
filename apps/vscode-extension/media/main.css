@@ -84,7 +84,7 @@ button:focus-visible,textarea:focus-visible{outline:1px solid var(--vscode-focus
 .empty-title{font-weight:700;margin-bottom:5px}
 .activity-message{border-style:dashed}
 .activity-log{display:flex;flex-direction:column;gap:7px;position:relative;padding-left:3px}
-.activity-step{position:relative;display:flex;align-items:flex-start;gap:9px;min-height:18px;font-size:.92em;line-height:1.38;opacity:.9;transition:opacity .2s}
+.activity-step{position:relative;display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:start;gap:9px;min-height:18px;font-size:.92em;line-height:1.38;opacity:.9;transition:opacity .2s}
 .activity-step:not(:last-child)::before{content:'';position:absolute;left:5px;top:15px;bottom:-10px;width:2px;border-radius:2px;background:var(--vscode-focusBorder,var(--vscode-widget-border));opacity:.7}
 .activity-step:not(:last-child)::after{content:'';position:absolute;left:5px;top:15px;width:7px;height:2px;background:var(--vscode-focusBorder,var(--vscode-widget-border));opacity:.7}
 .activity-time{margin-left:auto;padding-left:8px;font-size:.88em;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -97,8 +97,14 @@ button:focus-visible,textarea:focus-visible{outline:1px solid var(--vscode-focus
 .thinking-block .activity-time{margin-left:auto}
 .thinking-text{max-height:180px;overflow-y:auto;padding:0 10px 8px;font-size:.86em;line-height:1.45;opacity:.62;white-space:pre-wrap;word-break:break-word;font-style:italic}
 .activity-step.done{opacity:.5}
+.activity-step.failed{opacity:.9;color:var(--vscode-errorForeground,#f66)}
 .activity-spinner{width:12px;height:12px;flex:0 0 12px;border:2px solid var(--vscode-widget-border,currentColor);border-top-color:var(--vscode-progressBar-background,currentColor);border-radius:50%;animation:spin .8s linear infinite}
 .activity-check{width:12px;height:12px;flex:0 0 12px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;line-height:1;color:var(--vscode-charts-green,var(--vscode-progressBar-background,currentColor))}
+.activity-label{min-width:0;overflow-wrap:anywhere}
+.activity-detail{grid-column:2/4;margin-top:2px;border:1px solid var(--vscode-widget-border,var(--vscode-input-border));border-radius:6px;overflow:hidden;background:var(--vscode-textCodeBlock-background,var(--vscode-editor-background))}
+.activity-detail>summary{padding:4px 7px;cursor:pointer;font-size:.83em;opacity:.75;list-style:none}
+.activity-detail>summary::before{content:'›';display:inline-block;margin-right:5px;transition:transform .15s}.activity-detail[open]>summary::before{transform:rotate(90deg)}
+.activity-code{border-top:1px solid var(--vscode-widget-border,var(--vscode-input-border));padding:5px 7px}.activity-code>span{display:block;font-size:.72em;font-weight:700;letter-spacing:.05em;text-transform:uppercase;opacity:.55}.activity-code pre{max-height:150px;overflow:auto;margin:4px 0 0;font:11px/1.45 var(--vscode-editor-font-family,monospace);white-space:pre-wrap;word-break:break-word;color:var(--vscode-editor-foreground)}
 .activity-group{display:flex;flex-direction:column;gap:6px;border-left:2px solid var(--vscode-widget-border,var(--vscode-input-border));padding-left:8px;margin-left:2px}
 .activity-group>summary{cursor:pointer;font-size:.92em;font-weight:600;opacity:.86;list-style:none}
 .activity-group>summary::-webkit-details-marker{display:none}
@@ -107,6 +113,7 @@ button:focus-visible,textarea:focus-visible{outline:1px solid var(--vscode-focus
 .activity-group>.activity-step{margin-left:4px}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes brainSparkle{0%,100%{transform:scale(.9) rotate(-3deg);opacity:.7;filter:brightness(.9) drop-shadow(0 0 3px var(--vscode-progressBar-background,currentColor))}45%{transform:scale(1.18) rotate(3deg);opacity:1;filter:brightness(1.55) drop-shadow(0 0 6px var(--vscode-progressBar-background,currentColor)) drop-shadow(0 0 13px var(--vscode-focusBorder,currentColor))}70%{transform:scale(1.03);filter:brightness(1.25) drop-shadow(0 0 8px var(--vscode-progressBar-background,currentColor))}}
+@media (prefers-reduced-motion:reduce){.response-brain.active,.activity-spinner{animation:none}.response-brain.active{opacity:.9}}
 .execution-trail{margin-top:9px;padding-top:7px;border-top:1px solid var(--vscode-widget-border,var(--vscode-input-border))}
 .execution-trail>summary{cursor:pointer;list-style:none;font-size:.82em;font-weight:650;opacity:.72}
 .execution-trail>summary::-webkit-details-marker{display:none}

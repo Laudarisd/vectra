@@ -2,7 +2,7 @@
   "name": "vectra-ai",
   "displayName": "Vectra AI",
   "description": "A fast AI coding agent for VS Code with local CPU/GPU and cloud model support. Understand your repo, review edits, and run approved commands.",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "publisher": "laudarisd",
   "license": "SEE LICENSE IN LICENSE.txt",
   "engines": {
@@ -27,6 +27,7 @@
   "activationEvents": [
     "onStartupFinished",
     "onCommand:vectra.attachFiles",
+    "onCommand:vectra.connectClaude",
     "onCommand:vectra.checkSelection",
     "onCommand:vectra.open",
     "onCommand:vectra.selectLocalModel",
@@ -53,6 +54,11 @@
       {
         "command": "vectra.connectChatGPT",
         "title": "Continue with ChatGPT",
+        "category": "Vectra"
+      },
+      {
+        "command": "vectra.connectClaude",
+        "title": "Connect Claude API",
         "category": "Vectra"
       },
       {
@@ -208,7 +214,7 @@
         },
         "vectra.llamaCppContextSize": {
           "type": "number",
-          "default": 16384,
+          "default": 8192,
           "minimum": 1024,
           "maximum": 1048576,
           "description": "Context size passed to llama-server. Larger context uses more memory."
@@ -366,7 +372,7 @@
             "efficiency"
           ],
           "enumDescriptions": [
-            "Uses performance cores only on hybrid CPUs (Apple Silicon) -- full speed on the fast cores while efficiency cores stay free for the OS, so the machine stays cool without a real speed cost. Falls back to all-cores-minus-2 elsewhere.",
+            "Uses about two thirds of available cores for smooth, cooler laptop operation while leaving capacity for the OS and editor.",
             "Uses every core, including efficiency cores, for maximum throughput at the cost of more heat and fan noise.",
             "Uses roughly half the performance cores for the quietest, coolest option at the cost of slower responses."
           ],

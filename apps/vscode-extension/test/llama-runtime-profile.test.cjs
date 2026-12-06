@@ -3,9 +3,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildLlamaRuntimeProfile, parseLlamaServerFlags } = require('../build/runtime/llama/LlamaRuntimeProfile.js');
 
-const FLAGS = parseLlamaServerFlags('--fit --flash-attn --parallel --cache-prompt --cache-reuse --jinja --spec-type --metrics --cache-type-k --cache-type-v --cpu-moe');
+const FLAGS = parseLlamaServerFlags('--fit --flash-attn --parallel --batch-size --ubatch-size --cache-prompt --cache-reuse --jinja --spec-type --metrics --cache-type-k --cache-type-v --cpu-moe');
 
-test('resident GPU profile keeps context and enables prompt reuse', () => {
+test('resident GPU profile adapts context, quantizes KV cache, and enables prompt reuse', () => {
   const profile = buildLlamaRuntimeProfile({
     hardware: { gpus: [{}], maxVramMiB: 16384, cpuCores: 12, totalRamMiB: 32768, platform: 'win32' },
     modelBytes: 5 * 1024 ** 3,
@@ -13,11 +13,13 @@ test('resident GPU profile keeps context and enables prompt reuse', () => {
     deviceMode: 'auto', gpuLayers: 'auto', splitMode: 'layer', cpuMoe: false, noMmap: false, supportedFlags: FLAGS
   });
   assert.equal(profile.mode, 'gpu-resident');
-  assert.equal(profile.contextSize, 16384);
+  assert.equal(profile.contextSize, 4096);
   assert.ok(profile.args.includes('--cache-prompt'));
   assert.ok(profile.args.includes('--jinja'));
   assert.deepEqual(profile.args.slice(profile.args.indexOf('--spec-type'), profile.args.indexOf('--spec-type') + 2), ['--spec-type', 'ngram-cache']);
-  assert.ok(!profile.args.includes('--cache-type-k'));
+  assert.ok(profile.args.includes('--cache-type-k'));
+  assert.deepEqual(profile.args.slice(profile.args.indexOf('--batch-size'), profile.args.indexOf('--batch-size') + 2), ['--batch-size', '256']);
+  assert.deepEqual(profile.args.slice(profile.args.indexOf('--ubatch-size'), profile.args.indexOf('--ubatch-size') + 2), ['--ubatch-size', '128']);
 });
 
 test('hybrid profile reduces context and quantizes KV cache', () => {
@@ -28,7 +30,7 @@ test('hybrid profile reduces context and quantizes KV cache', () => {
     deviceMode: 'auto', gpuLayers: 'auto', splitMode: 'layer', cpuMoe: false, noMmap: false, supportedFlags: FLAGS
   });
   assert.equal(profile.mode, 'hybrid');
-  assert.equal(profile.contextSize, 8192);
+  assert.equal(profile.contextSize, 2048);
   assert.ok(profile.args.includes('--cache-type-k'));
 });
 
@@ -55,14 +57,14 @@ test('threads are never left unset, even with no explicit input -- avoids llama-
   assert.equal(profile.args[profile.args.indexOf('-t') + 1], '6');
 });
 
-test('auto profile pins threads to performance cores on hybrid CPUs, leaving efficiency cores free', () => {
+test('auto profile uses two thirds of performance cores on hybrid CPUs', () => {
   const profile = buildLlamaRuntimeProfile({
     hardware: { gpus: [{}], maxVramMiB: undefined, cpuCores: 8, performanceCores: 6, efficiencyCores: 2, totalRamMiB: 16384, platform: 'darwin' },
     modelBytes: 1.7 * 1024 ** 3,
     requestedContextSize: 16384,
     deviceMode: 'auto', gpuLayers: 'auto', splitMode: 'layer', cpuMoe: false, noMmap: false, supportedFlags: FLAGS
   });
-  assert.equal(profile.args[profile.args.indexOf('-t') + 1], '6');
+  assert.equal(profile.args[profile.args.indexOf('-t') + 1], '4');
 });
 
 test('performance profile uses every logical core, including efficiency cores', () => {

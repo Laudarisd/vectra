@@ -14,8 +14,8 @@
 # the next patch number instead.
 set -euo pipefail
 
-VERSION="1.2.14"
-MESSAGE="feat: parallel agents, in-file review, and a clearer work log"
+VERSION="1.2.15"
+MESSAGE="feat: typing suggestions, parallel agents, and in-file review"
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 EXT="$ROOT/apps/vscode-extension"

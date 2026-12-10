@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.15
+
+- **Typing suggestions.** In Agent mode, pause while typing or write a comment and press Enter: Vectra suggests the code or text as grey ghost text, and Tab inserts it. Suggestions use a fast model, stay short, and never repeat lines the file already has.
+- **You can see it working.** The Vectra logo animates and a "Suggestions on" label blinks while a suggestion is being written, with a matching icon in the editor toolbar and the status bar. Each says why when suggestions are unavailable.
+- **Jump to the line.** File and line mentions in an answer are links that open the file and highlight the line. Asking "which line has the issue?" opens it by itself.
+- **Suggested next prompts.** After each answer, up to three follow-ups appear above the message box.
+- **Edits that land with small local models.** When a model says it changed a file but did not, Vectra asks it for the updated file directly and proposes the result for review, or says plainly that nothing was written.
+- **Agent mode with ChatGPT.** A reply that mixed a tool request with a made-up result no longer drops the request.
+- **Ask mode.** A short go-ahead such as "yes, do it" now carries out the change you asked for just before.
+- **Plainer progress.** The work log describes each step as it happens, and a model served on this computer shows under Local.
+
 ## 1.2.14
 
 - **Parallel agents.** Larger tasks are split across subagents that run at the same time. Vectra also splits whole-project reviews, security reviews and analyses by folder on its own. Each agent has its own box in the work log and the new Agent map.

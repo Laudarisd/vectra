@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>VectraDesktopUI</AssemblyName>
+    <Version>0.0.1-beta</Version>
+    <Product>VectraDesktopUI</Product>
+    <Description>Context-aware Windows workspace assistant</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Vectra.ico</ApplicationIcon>
+    <OutputPath>../bin/$(Configuration)/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="VectraLogo.png"/>
+    <Resource Include="Vectra.ico"/>
+    <ProjectReference Include="../Vectra.Core/Vectra.Core.csproj"/>
+    <ProjectReference Include="../Vectra.Codex/Vectra.Codex.csproj"/>
+    <ProjectReference Include="../Vectra.Windows/Vectra.Windows.csproj"/>
+  </ItemGroup>
+</Project>

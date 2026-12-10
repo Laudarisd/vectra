@@ -1,6 +1,8 @@
-// Beginner guide: Handles c pu t op ol og y responsibilities for Vectra.
+// Beginner guide: Handles cpu topology responsibilities for Vectra.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { readFile } from 'node:fs/promises';
+import { cpus } from 'node:os';
 
 const execFileAsync = promisify(execFile);
 const PROBE_TIMEOUT_MS = 3_000;
@@ -16,9 +18,36 @@ let cache;
  */
 export async function detectCpuTopology() {
   if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.topology;
-  const topology = process.platform === 'darwin' ? await detectViaSysctl() : {};
+  const topology = process.platform === 'darwin' ? await detectViaSysctl() : await detectPhysicalCores();
   cache = { at: Date.now(), topology };
   return topology;
+}
+
+/**
+ * Windows/Linux: os.cpus() counts hyper-threads, and running llama.cpp on more
+ * threads than physical cores adds heat without adding speed. Report the
+ * physical-core count as the performance cores so thread planning starts there.
+ */
+async function detectPhysicalCores() {
+  try {
+    let physical = 0;
+    if (process.platform === 'win32') {
+      const { stdout } = await execFileAsync(
+        'powershell',
+        ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_Processor | Measure-Object NumberOfCores -Sum).Sum'],
+        { timeout: 8_000, windowsHide: true }
+      );
+      physical = parseInt(stdout.trim(), 10);
+    } else if (process.platform === 'linux') {
+      const info = await readFile('/proc/cpuinfo', 'utf8');
+      const cores = new Set(info.split(/\n\s*\n/).map((block) => `${block.match(/^physical id\s*:\s*(\d+)/m)?.[1]}:${block.match(/^core id\s*:\s*(\d+)/m)?.[1]}`));
+      cores.delete('undefined:undefined');
+      physical = cores.size;
+    }
+    return physical > 0 && physical < cpus().length ? { performanceCores: physical } : {};
+  } catch {
+    return {};
+  }
 }
 
 async function detectViaSysctl() {

@@ -1,4 +1,4 @@
-// Beginner guide: Handles o pe na ic om pa ti bl ep ro vi de r responsibilities for Vectra.
+// Beginner guide: Handles open ai compatible provider responsibilities for Vectra.
 import { Attachment, ModelInfo, ProviderRequest, TextProvider } from '../types';
 import { fetchJson, streamSse } from '../utils/http';
 import { AGENT_ENVELOPE_SCHEMA } from '../agent/protocol';
@@ -22,11 +22,11 @@ export class OpenAICompatibleProvider implements TextProvider{
     const send=async(payload:Record<string,unknown>):Promise<string>=>{
       if(request.structured===false&&request.onDelta){
         const streamed=await streamSse(`${this.baseUrl}/chat/completions`,{method:'POST',headers:this.headers(true),body:JSON.stringify({...payload,stream:true}),signal:request.signal},{onDelta:request.onDelta,onThinking:request.onThinking,idleTimeoutMs:this.timeoutMs,signal:request.signal,allowInsecureTls:this.allowInsecureTls});
-        if(!streamed.trim())throw new Error('OpenAI-compatible endpoint returned no text output.');
+        if(!streamed.trim())throw new Error('The model server returned an empty reply. The answer was probably cut off or was only hidden reasoning; try again, or raise the model server context size.');
         return streamed.trim();
       }
       const data=await fetchJson<ChatResponse>(`${this.baseUrl}/chat/completions`,{method:'POST',headers:this.headers(true),body:JSON.stringify(payload),signal:request.signal},this.timeoutMs,this.allowInsecureTls);
-      const text=data.choices?.[0]?.message?.content?.trim();if(!text)throw new Error('OpenAI-compatible endpoint returned no text output.');return text;
+      const text=data.choices?.[0]?.message?.content?.trim();if(!text)throw new Error('The model server returned an empty reply. The answer was probably cut off or was only hidden reasoning; try again, or raise the model server context size.');return text;
     };
     try{
       return await send(body);
@@ -64,7 +64,7 @@ export class OpenAICompatibleProvider implements TextProvider{
 const BRIEF_REPLY_MAX_TOKENS=512;
 function briefReplyOptions(request:ProviderRequest):Record<string,unknown>{
   if(request.reasoning!=='minimal')return{};
-  return{max_tokens:BRIEF_REPLY_MAX_TOKENS,reasoning_effort:'low',chat_template_kwargs:{enable_thinking:false,thinking:false,reasoning_effort:'low'}};
+  return{max_tokens:request.maxTokens??BRIEF_REPLY_MAX_TOKENS,reasoning_effort:'low',chat_template_kwargs:{enable_thinking:false,thinking:false,reasoning_effort:'low'}};
 }
 function hasBriefReplyHints(body:Record<string,unknown>):boolean{
   return 'chat_template_kwargs' in body||'reasoning_effort' in body;

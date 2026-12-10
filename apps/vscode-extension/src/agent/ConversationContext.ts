@@ -1,4 +1,4 @@
-// Beginner guide: Handles c on ve rs at io nc on te xt responsibilities for Vectra.
+// Beginner guide: Decides whether a message is small talk or real work, and formats recent chat for the prompt.
 import { AgentMode, ChatMessage } from '../types';
 import { truncateMiddle } from '../utils/text';
 
@@ -60,6 +60,7 @@ const CONVERSATIONAL_PATTERNS: readonly RegExp[] = [
   /\bhow(?:'?re| are)\s+you\s+doing\b/,
   /\bwho\s+(?:are|r)\s+(?:you|u)\b/,
   /\bwhat\s+(?:are|r)\s+(?:you|u)\b/,
+  /\bwho\s+(?:created|made|built|developed|wrote|owns|is\s+behind)\s+(?:you|u|vectra|this)\b/,
   /\bwhat(?:'s| is)\s+your\s+name\b/,
   /\bwhat\s+can\s+you\s+(?:do|help)\b/,
   /\bwhat\s+do\s+you\s+mean\b/,

@@ -1,4 +1,4 @@
-// Beginner guide: Checks that w eb t oo ls.t es t behavior stays correct as the project changes.
+// Beginner guide: Checks that web tools behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { WebTools } = require('../build/tools/WebTools.js');
@@ -60,7 +60,7 @@ test('web_search falls back when the primary provider times out', async () => {
     return new Response('<?xml version="1.0"?><rss><channel><item><title>Kathmandu Weather</title><link>https://example.com/weather</link><description>Current conditions in Kathmandu</description></item></channel></rss>', { status: 200 });
   };
   try {
-    const result = await new WebTools().search('weather Kathmandu', 5);
+    const result = await new WebTools().search('Kathmandu conditions', 5);
     assert.equal(calls.length, 3);
     assert.match(result, /Kathmandu Weather/);
     assert.match(result, /Current conditions in Kathmandu/);

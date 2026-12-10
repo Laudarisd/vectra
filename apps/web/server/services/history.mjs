@@ -1,4 +1,4 @@
-// Beginner guide: Handles h is to ry responsibilities for Vectra.
+// Beginner guide: Saves, lists, loads, and deletes local chats in the SQLite history database.
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -206,6 +206,7 @@ function sanitizeActivity(value) {
     tool: cleanField(step?.tool || '', 160),
     text: cleanField(step?.text || 'Activity', 500),
     role: cleanField(step?.role || '', 80),
+    agent: step?.agent === true || undefined,
     status: ['active', 'done', 'failed'].includes(step?.status) ? step.status : 'done',
     input: String(step?.input || '').slice(0, 2400),
     output: String(step?.output || '').slice(0, 2400),

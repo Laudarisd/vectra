@@ -1,4 +1,4 @@
-// Public surface for agent tools and tool policy.
+// Beginner guide: Public surface for agent tools and tool policy.
 export * from './attachments';
 export * from './catalog';
 export * from './contracts';

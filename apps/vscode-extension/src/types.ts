@@ -33,7 +33,7 @@ export interface ModelInfo { id: string; label?: string; detail?: string }
  * providers that can pin a JSON schema return natural prose instead.
  */
 /** `reasoning: 'minimal'` marks a turn that must not cost an extended thinking pass (greetings, small talk). */
-export interface ProviderRequest { systemPrompt: string; userPrompt: string; model: string; attachments?: Attachment[]; structured?: boolean; reasoning?: 'minimal'; signal?: AbortSignal; onDelta?: (delta: string) => void; onThinking?: (delta: string) => void }
+export interface ProviderRequest { systemPrompt: string; userPrompt: string; model: string; attachments?: Attachment[]; structured?: boolean; reasoning?: 'minimal'; /** Upper limit on the reply length in tokens, for callers that need a fast, short answer. */ maxTokens?: number; signal?: AbortSignal; onDelta?: (delta: string) => void; onThinking?: (delta: string) => void }
 export interface NativeToolMessage { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCallId?: string; toolCalls?: NativeToolCall[] }
 export interface NativeToolCall { id: string; name: string; args: Record<string, unknown> }
 export interface NativeToolDefinition { name: string; description?: string; parameters: unknown }
@@ -129,10 +129,15 @@ export interface EditProposal {
   contentType?: 'text' | 'document' | 'binary';
   documentFormat?: SupportedDocumentFormat;
   binaryOutputBase64?: string;
+  /** Root of the subagent git worktree this proposal belongs to; unset for the real workspace. */
+  scope?: string;
 }
 
-export interface SubagentEvent { event: 'started' | 'finished' | 'failed'; role: string; description?: string; error?: string }
-export interface ToolActivity { event: 'started' | 'finished' | 'failed'; runId: string; tool: string; input?: unknown; output?: unknown; error?: string }
-export interface AgentRunRequest { mode: AgentMode; permissionMode?: PermissionMode; userText: string; history: ChatMessage[]; attachments?: Attachment[]; onProgress?: (message: string) => void; onDelta?: (delta: string) => void; onThinking?: (delta: string) => void; onTodosChanged?: (todos: TodoItem[]) => void; onPlanChanged?: (plan: Plan) => void; onProposalsChanged?: () => void; onSubagentEvent?: (event: SubagentEvent) => void; onToolActivity?: (event: ToolActivity) => void; signal?: AbortSignal }
+/** `runId` identifies one subagent instance; `agentId` on an activity is the instance that did it. */
+export interface SubagentEvent { event: 'started' | 'finished' | 'failed'; role: string; runId?: string; description?: string; output?: unknown; error?: string }
+export interface ToolActivity { event: 'started' | 'finished' | 'failed' | 'note'; runId: string; tool: string; agentId?: string; label?: string; summary?: string; input?: unknown; output?: unknown; error?: string }
+/** Model usage of one request. Token counts are estimated from text length (about 4 characters per token). */
+export interface RunUsage { provider: ProviderId; model: string; calls: number; inputTokens: number; outputTokens: number }
+export interface AgentRunRequest { mode: AgentMode; permissionMode?: PermissionMode; userText: string; history: ChatMessage[]; attachments?: Attachment[]; onProgress?: (message: string) => void; onDelta?: (delta: string) => void; onThinking?: (delta: string) => void; onTodosChanged?: (todos: TodoItem[]) => void; onPlanChanged?: (plan: Plan) => void; onProposalsChanged?: () => void; onSubagentEvent?: (event: SubagentEvent) => void; onToolActivity?: (event: ToolActivity) => void; onUsage?: (usage: RunUsage) => void; signal?: AbortSignal }
 export interface AgentRunResult { text: string; proposals: EditProposal[] }
 export interface WorkspaceContext { workspaceFolders: string[]; workspaceOverview?: string; activeFile?: string; activeLanguage?: string; activeFileContent?: string; selectionText?: string; selectionStartLine?: number; selectionEndLine?: number; openFiles: string[]; diagnostics: string[]; projectInstructions?: string }

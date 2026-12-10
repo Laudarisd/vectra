@@ -18,7 +18,7 @@ test('web search falls back when the primary provider times out', async () => {
     return new Response('<?xml version="1.0"?><rss><channel><item><title>Kathmandu Weather</title><link>https://example.com/weather</link><description>Current conditions in Kathmandu</description></item></channel></rss>', { status: 200 });
   };
   try {
-    const result = await searchWeb('weather Kathmandu', 5);
+    const result = await searchWeb('Kathmandu conditions', 5);
     assert.equal(calls.length, 3);
     assert.match(result, /Kathmandu Weather/);
     assert.match(result, /Current conditions in Kathmandu/);
@@ -73,6 +73,49 @@ test('paper searches use structured OpenAlex metadata', async () => {
     const result = await searchWeb('research papers about reliable agents', 3);
     assert.match(result, /Reliable Agents/);
     assert.match(result, /Ada Researcher.*2026.*12 citations/);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('a weather question is answered from the forecast service even when every search engine fails', async () => {
+  const originalFetch = global.fetch;
+  global.fetch = async (url) => {
+    const target = String(url);
+    if (/geocoding-api\.open-meteo\.com/.test(target)) {
+      const name = new URL(target).searchParams.get('name');
+      return new Response(JSON.stringify(name === 'seoul' ? { results: [{ name: 'Seoul', country: 'South Korea', latitude: 37.5, longitude: 127 }] } : {}));
+    }
+    if (/api\.open-meteo\.com/.test(target)) {
+      return new Response(JSON.stringify({
+        timezone: 'Asia/Seoul',
+        current: { time: '2026-12-10T13:00', temperature_2m: 3.9, apparent_temperature: 1.1, relative_humidity_2m: 92, precipitation: 0.1, weather_code: 53, wind_speed_10m: 7.4 },
+        daily: { time: ['2026-12-10'], weather_code: [61], temperature_2m_min: [2.5], temperature_2m_max: [5.2], precipitation_probability_max: [100] }
+      }));
+    }
+    throw new TypeError('fetch failed');
+  };
+  try {
+    const result = await searchWeb('Get me the weather of seoul south korea?');
+    assert.match(result, /LIVE WEATHER for Seoul, South Korea/);
+    assert.match(result, /Now: 3\.9°C, feels like 1\.1°C, drizzle/);
+    assert.match(result, /2026-12-10: light rain, 2\.5 to 5\.2°C, 100% chance/);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('unrelated results from a search engine are never passed on as evidence', async () => {
+  const originalFetch = global.fetch;
+  global.fetch = async (url) => {
+    if (/wikipedia\.org/.test(String(url))) return new Response(JSON.stringify({ query: { search: [{ title: 'President of France', snippet: 'The president of France is the head of state.' }] } }));
+    if (/bing\.com/.test(String(url))) return new Response('<rss><channel><item><title>Free VPN download</title><link>https://example.com/vpn</link><description>The president of deals</description></item></channel></rss>');
+    return new Response('<html><div class="anomaly-modal">Select all squares</div></html>', { status: 202 });
+  };
+  try {
+    const result = await searchWeb('who is the president of france', 3);
+    assert.match(result, /President of France - Wikipedia/);
+    assert.doesNotMatch(result, /VPN/);
   } finally {
     global.fetch = originalFetch;
   }

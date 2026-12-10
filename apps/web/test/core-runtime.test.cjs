@@ -1,4 +1,4 @@
-// Beginner guide: Checks that c or e r un ti me.t es t behavior stays correct as the project changes.
+// Beginner guide: Checks that core runtime behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
@@ -286,7 +286,7 @@ test('web server uses universal document extraction without keyword gates', () =
   assert.match(source, /Dynamically infer the user's goal/);
   assert.match(source, /call document_extraction/);
   assert.doesNotMatch(source, /looksLikeBomRequest|bomRequested/);
-  assert.match(source, /Loading\.\.\. tiny gears go brrr!/);
+  assert.match(source, /Reading your request…/);
   assert.match(ocrOrchestrator, /Parsing\.\.\. spectacles on, facts only!/);
   assert.match(source, /Synchronizing\.\.\. pages, please form an orderly queue!/);
   assert.doesNotMatch(source, /message:`OCR \$\{attachment\.name\}: region/);

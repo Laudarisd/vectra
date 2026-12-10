@@ -1,4 +1,4 @@
-// Shared document and attachment data contracts.
+// Beginner guide: Shared document and attachment data contracts.
 /** Provider-neutral representation of one uploaded or derived document part. */
 export interface VectraAttachmentRecord {
   name: string;

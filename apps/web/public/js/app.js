@@ -42,7 +42,8 @@
     stopLocalModel: $('stopLocalModel'), localLogs: $('localLogs'), localModelSearch: $('localModelSearch'), searchLocalModels: $('searchLocalModels'), chooseModelFolder: $('chooseModelFolder'), localModelResults: $('localModelResults'),
     downloadModelHint: $('downloadModelHint'), downloadModelList: $('downloadModelList'),
     downloadModelSearch: $('downloadModelSearch'), searchDownloadModels: $('searchDownloadModels'), downloadModelProgress: $('downloadModelProgress'),
-    stopDownloadModel: $('stopDownloadModel'), downloadDirectory: $('downloadDirectory'), chooseDownloadDirectory: $('chooseDownloadDirectory')
+    stopDownloadModel: $('stopDownloadModel'), downloadDirectory: $('downloadDirectory'), chooseDownloadDirectory: $('chooseDownloadDirectory'),
+    runTimer: $('runTimer'), agents: $('agentsButton'), agentsCount: $('agentsCount'), agentDialog: $('agentDialog'), agentSummary: $('agentSummary'), agentMap: $('agentMap')
   };
 
   if (![...els.settingsProvider.options].some((option) => option.value === state.provider)) state.provider = 'openai';
@@ -113,6 +114,7 @@
     }
     persistSession();
   });
+  els.agents.addEventListener('click', () => { renderAgentMap(); els.agentDialog.showModal(); });
   els.attach.addEventListener('click', () => els.fileInput.click());
   els.fileInput.addEventListener('change', async () => { await addFiles([...els.fileInput.files]); els.fileInput.value = ''; });
   els.send.addEventListener('click', () => { if (state.busy) state.chatAbort?.abort(); else void send(); });
@@ -819,11 +821,10 @@
     state.chatAbort = new AbortController();
     // Keep real progress visible instead of showing a speculative assistant reply.
     // Server and tool events update this log while the requested work continues.
-    const initialStep = 'Loading... tiny gears go brrr!';
+    const initialStep = 'Reading your request…';
     const placeholder = { role: 'assistant', content: '', pending: true, activityLog: [{ text: initialStep, at: Date.now() }], artifacts: [], createdAt: Date.now() };
     state.messages.push(placeholder); render();
     await persistChat().catch((error) => console.warn('Could not save chat history:', error));
-    const activeSubagentRoles = [];
 
     try {
       const data = await streamChat({
@@ -844,9 +845,9 @@
         render();
       }, (event) => {
         if (!placeholder.pending) return;
-        if (event.type === 'progress') pushWebActivityStep(placeholder, activeSubagentRoles, event.message);
-        else if (event.type === 'activity') handleWebToolActivity(placeholder, activeSubagentRoles, event.activity || {});
-        else if (event.type === 'subagent') handleWebSubagentEvent(placeholder, activeSubagentRoles, event.subagent || {});
+        if (event.type === 'progress') pushWebActivityStep(placeholder, event.message);
+        else if (event.type === 'activity') handleWebToolActivity(placeholder, event.activity || {});
+        else if (event.type === 'subagent') handleWebSubagentEvent(placeholder, event.subagent || {});
         else if (event.type === 'thinking') { // live <think> reasoning for the collapsible block
           if (!placeholder.thinking) placeholder.thinkingStartedAt = Date.now();
           placeholder.thinking = (placeholder.thinking || '') + event.delta;
@@ -882,16 +883,72 @@
     if (artifact.mime === 'application/pdf') {
       const frame = document.createElement('iframe'); frame.className = 'viewer-document'; frame.title = `${artifact.name} PDF preview`;
       viewerObjectUrl = URL.createObjectURL(base64Blob(artifact.base64, artifact.mime)); frame.src = viewerObjectUrl; els.viewerStage.appendChild(frame);
-    } else if (artifact.mime === 'text/markdown' || /\.md$/i.test(artifact.name)) {
-      const content = document.createElement('article'); content.className = 'viewer-markdown'; renderMarkdownInto(content, artifact.previewText || decodeArtifactText(artifact)); els.viewerStage.appendChild(content);
-    } else if (isTextArtifact(artifact)) {
-      const content = document.createElement('pre'); content.className = 'viewer-text'; content.textContent = artifact.previewText || decodeArtifactText(artifact); els.viewerStage.appendChild(content);
+    } else if (isTextArtifact(artifact) || artifact.mime === 'text/markdown') {
+      openArtifactEditor(artifact);
     } else if (artifact.previewText) {
       const content = document.createElement('article'); content.className = 'viewer-markdown'; renderMarkdownInto(content, artifact.previewText); els.viewerStage.appendChild(content);
     } else {
       const empty = document.createElement('div'); empty.className = 'viewer-empty'; empty.innerHTML = '<div><strong>Preview unavailable</strong>This file can still be downloaded and opened in its native application.</div>'; els.viewerStage.appendChild(empty);
     }
     showViewerPanel();
+  }
+
+  // --- Editor: text, code and Markdown results open in an editable side panel, like a canvas ---
+  let editorSaveTimer = 0;
+  function openArtifactEditor(artifact) {
+    const markdown = artifact.mime === 'text/markdown' || artifact.name.toLowerCase().endsWith('.md');
+    const editor = document.createElement('textarea');
+    editor.className = 'viewer-editor'; editor.spellcheck = false;
+    editor.setAttribute('aria-label', `Edit ${artifact.name}`);
+    editor.value = artifact.previewText || decodeArtifactText(artifact);
+    const preview = document.createElement('article'); preview.className = 'viewer-markdown';
+    const bar = document.createElement('div'); bar.className = 'viewer-toolbar';
+    const note = document.createElement('span'); note.className = 'viewer-note'; note.textContent = 'Edit here. Changes are kept in this chat and used by Download.';
+    const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'artifact-view'; copy.textContent = 'Copy';
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(editor.value); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy failed'; }
+      setTimeout(() => { copy.textContent = 'Copy'; }, 1400);
+    });
+    bar.append(note, copy);
+    // Markdown opens as the rendered page, with a switch to its source.
+    const showPreview = (on) => {
+      if (on) { preview.replaceChildren(); renderMarkdownInto(preview, editor.value); }
+      preview.hidden = !on; editor.hidden = on;
+    };
+    if (markdown) {
+      const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'artifact-view'; toggle.textContent = 'Edit';
+      toggle.addEventListener('click', () => { const editing = !editor.hidden; showPreview(editing); toggle.textContent = editing ? 'Edit' : 'Preview'; });
+      bar.insertBefore(toggle, copy);
+    }
+    editor.addEventListener('input', () => {
+      // The artifact itself is updated, so Download, the chat card and saved history all carry the edit.
+      artifact.base64 = textToBase64(editor.value);
+      artifact.previewText = editor.value;
+      els.viewerDownload.href = `data:${artifact.mime};base64,${artifact.base64}`;
+      els.viewerMeta.textContent = `${artifactTypeLabel(artifact)} · ${formatSize(base64ByteLength(artifact.base64))} · edited`;
+      clearTimeout(editorSaveTimer);
+      editorSaveTimer = setTimeout(() => { void persistChat().catch((error) => console.warn('Could not save the edit:', error)); }, 700);
+    });
+    els.viewerStage.append(bar, editor, preview);
+    // Typing suggestions (editor-suggestions.js): the server asks the model the user has connected.
+    window.VectraEditorSuggestions?.attach(editor, {
+      language: artifact.name.includes('.') ? artifact.name.split('.').pop().toLowerCase() : 'text',
+      fileName: artifact.name,
+      request: (body) => api('/api/complete', {
+        provider: state.provider, apiKey: state.apiKey, baseUrl: state.baseUrl,
+        allowInsecureTls: state.allowInsecureTls, model: state.model, ...body
+      })
+    });
+    showPreview(markdown);
+    showViewerPanel();
+  }
+
+  /** UTF-8 text as base64, built in chunks so a large file does not overflow the call stack. */
+  function textToBase64(text) {
+    const bytes = new TextEncoder().encode(text);
+    let binary = '';
+    for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+    return btoa(binary);
   }
 
   function openImageArtifact(artifact) {
@@ -945,31 +1002,74 @@
     img.src = `data:${artifact.mime};base64,${artifact.base64}`;
   }
 
-  function pushWebActivityStep(placeholder, activeRoles, text) {
-    if (typeof text !== 'string' || !text) return;
-    const role = activeRoles[activeRoles.length - 1];
-    const last = placeholder.activityLog[placeholder.activityLog.length - 1];
-    if (last && last.text === text && last.role === role) return;
-    if (last) last.until = Date.now();
-    placeholder.activityLog.push({ text, role, at: Date.now() });
+  /** The subagent box a step belongs in. Without an id from the server, only a lone running agent can own it. */
+  function webStepOwner(log, agentId) {
+    const running = log.filter((step) => step.agent && step.status === 'active');
+    const agent = agentId ? log.find((step) => step.agent && step.id === agentId) : running.length === 1 ? running[0] : null;
+    return agent ? { role: agent.role, agentId: agent.id } : {};
   }
 
-  function handleWebToolActivity(placeholder, activeRoles, activity) {
-    if (!activity.runId || !activity.tool) return;
+  function pushWebActivityStep(placeholder, text, owner = webStepOwner(placeholder.activityLog), note = false) {
+    if (typeof text !== 'string' || !text) return;
+    const last = placeholder.activityLog[placeholder.activityLog.length - 1];
+    if (last && last.text === text && last.role === owner.role) return;
+    if (last) last.until = Date.now();
+    // A note is what the model said while calling a tool; it is instant, so it carries no timer.
+    placeholder.activityLog.push(note ? { text, note, ...owner, status: 'done' } : { text, ...owner, at: Date.now() });
+  }
+
+  function handleWebToolActivity(placeholder, activity) {
+    if (activity.event === 'note') {
+      const text = String(activity.label || '').trim();
+      pushWebActivityStep(placeholder, text.length > 320 ? `${text.slice(0, 319)}…` : text, activity.agentId ? webStepOwner(placeholder.activityLog, activity.agentId) : {}, true);
+      return;
+    }
+    // The `task` call is drawn as its subagent's own box, not as a second tool row.
+    if (!activity.runId || !activity.tool || activity.tool === 'task') return;
     const step = placeholder.activityLog.find((item) => item.runId === activity.runId);
     if (activity.event === 'started') {
       if (step) return;
       const last = placeholder.activityLog[placeholder.activityLog.length - 1];
       if (last) last.until = Date.now();
       placeholder.activityLog.push({ runId: activity.runId, tool: activity.tool,
-        text: activity.label || webToolLabel(activity.tool), input: safeWebActivityValue(activity.input),
-        role: activeRoles[activeRoles.length - 1], at: Date.now(), status: 'active' });
+        text: activity.label || webToolLabel(activity.tool), input: safeWebActivityValue(activity.input), digest: webStepDigest(activity.tool, activity.input),
+        ...(activity.agentId ? webStepOwner(placeholder.activityLog, activity.agentId) : {}), at: Date.now(), status: 'active' });
       return;
     }
     if (!step) return;
     step.until = Date.now();
     step.status = activity.event === 'failed' ? 'failed' : 'done';
+    step.summary = activity.summary || '';
     step.output = safeWebActivityValue(activity.event === 'failed' ? activity.error : activity.output);
+  }
+
+  /** What one tool call looked at or did, read from its arguments before they are shortened for display. */
+  function webStepDigest(tool, input) {
+    const args = input && typeof input === 'object' ? input : {};
+    const name = String(tool).replace(/^vectra_/, '');
+    const list = (value) => (Array.isArray(value) ? value : value ? [value] : []).map((item) => (typeof item === 'string' ? item : item?.path)).filter(Boolean);
+    const paths = [...list(args.path), ...list(args.paths), ...list(args.files)];
+    if (name === 'invoke_tool') return webStepDigest(args.name, args.arguments);
+    if (name === 'workspace_context') return { kind: 'Started from', values: [...list(args.activeFile), ...list(args.openFiles)] };
+    if (name === 'web_search' || name === 'web_fetch') return { kind: 'Web', values: list(args.query ?? args.url) };
+    if (name === 'search_text' || name === 'search_attachments') return { kind: 'Searched for', values: list(args.query) };
+    if (/^run_/.test(name)) return { kind: 'Ran', values: list(args.command ?? args.path) };
+    if (/^(propose|create|replace|delete|insert|edit|rename|move|copy)_/.test(name)) return { kind: 'Changed', values: paths };
+    if (/^(read|inspect|list|workspace_summary|get_diagnostics|git)/.test(name)) return { kind: 'Looked at', values: paths.length ? paths : [/^git/.test(name) ? name.replace('_', ' ') : 'workspace root'] };
+    return null;
+  }
+
+  /** The finished run in a few lines: everything it looked at, searched for, changed and ran. */
+  function webRunDigest(steps) {
+    const groups = new Map();
+    for (const step of steps) {
+      if (!step.digest || step.status === 'failed') continue;
+      const values = groups.get(step.digest.kind) || new Set();
+      step.digest.values.forEach((value) => values.add(value));
+      groups.set(step.digest.kind, values);
+    }
+    return [...groups].filter(([, values]) => values.size)
+      .map(([kind, values]) => `${kind}: ${[...values].slice(0, 8).join(', ')}${values.size > 8 ? ` +${values.size - 8} more` : ''}`);
   }
 
   function finishWebActivity(message) {
@@ -997,16 +1097,21 @@
     return text.length > 2400 ? `${text.slice(0, 2400)}\n… output shortened` : text;
   }
 
-  /** Tracks which role subagent (if any) is currently active so subsequent
-   * progress lines land inside its collapsible group until it finishes. */
-  function handleWebSubagentEvent(placeholder, activeRoles, subagent) {
+  /** One `agent` step per subagent instance, keyed by its run id so several
+   * can run in parallel. Steps tagged with that id render inside its box, and
+   * the agent count and Agent map read these steps too. */
+  function handleWebSubagentEvent(placeholder, subagent) {
     const role = subagent.role || 'general-purpose';
+    const log = placeholder.activityLog;
     if (subagent.event === 'started') {
-      activeRoles.push(role);
-      placeholder.activityLog.push({ text: `${webRoleLabel(role)}…`, role });
+      if (log.length) log[log.length - 1].until = Date.now();
+      log.push({ agent: true, id: subagent.runId, text: webRoleLabel(role), input: subagent.description || '', role, at: Date.now(), status: 'active' });
     } else {
-      const index = activeRoles.lastIndexOf(role);
-      if (index !== -1) activeRoles.splice(index, 1);
+      const agent = log.findLast((step) => step.agent && step.status === 'active' && (subagent.runId ? step.id === subagent.runId : step.role === role));
+      if (!agent) return;
+      agent.until = Date.now();
+      agent.status = subagent.event === 'failed' ? 'failed' : 'done';
+      agent.output = safeWebActivityValue(subagent.error || subagent.output);
     }
   }
 
@@ -1252,6 +1357,84 @@
     els.send.textContent = state.busy ? '■' : '↑';
     els.send.title = state.busy ? 'Stop generating' : 'Send';
     renderAttachments();
+    renderStatusBar();
+  }
+
+  /** The newest answer that kept a work log: the run in progress, or the last finished one. */
+  function currentRun() {
+    return [...state.messages].reverse().find((message) => message.role === 'assistant' && message.activityLog?.length);
+  }
+
+  /** The strip under the composer: run timer and running agent count. */
+  function renderStatusBar() {
+    const run = currentRun();
+    const running = state.busy && run ? run.activityLog.filter((step) => step.agent && step.status === 'active').length : 0;
+    els.agentsCount.textContent = `${running} agent${running === 1 ? '' : 's'}`;
+    els.agents.classList.toggle('running', running > 0);
+    els.runTimer.hidden = !state.busy;
+    els.runTimer.dataset.start = String(run?.createdAt || Date.now());
+    els.runTimer.textContent = webElapsed(Date.now() - Number(els.runTimer.dataset.start));
+    if (els.agentDialog.open) renderAgentMap();
+  }
+
+  /** Agent map: Vectra on the left, every subagent of the current run on the right. */
+  function renderAgentMap() {
+    const run = currentRun();
+    const steps = run?.activityLog || [];
+    const agents = steps.filter((step) => step.agent);
+    els.agentSummary.textContent = agents.length
+      ? `${agents.length} agent${agents.length === 1 ? '' : 's'} · click an agent for details`
+      : 'No subagents in this run';
+    const root = document.createElement('div'); root.className = 'agent-node agent-root';
+    root.append(agentHeading('Vectra', run?.pending ? 'active' : 'done'), agentMeta(fileName(state.model) || 'No model selected', `${steps.length} step${steps.length === 1 ? '' : 's'}`));
+    const list = document.createElement('div');
+    if (agents.length) {
+      list.className = 'agent-list';
+      for (const agent of agents) list.appendChild(agentCard(agent, steps));
+    } else {
+      list.className = 'agent-empty';
+      list.textContent = 'Vectra hands parts of larger tasks to planner, researcher, coder, tester, reviewer, security and documentation agents. They appear here while they work.';
+    }
+    els.agentMap.replaceChildren(root, list);
+  }
+
+  function agentCard(agent, steps) {
+    // An agent owns the steps tagged with its id. A log without ids falls back
+    // to its role, until the same role is started again.
+    const own = agent.id ? steps.filter((step) => step.agentId === agent.id) : [];
+    for (const step of agent.id ? [] : steps.slice(steps.indexOf(agent) + 1)) {
+      if (step.role !== agent.role) continue;
+      if (step.agent) break;
+      own.push(step);
+    }
+    const status = webStepStatus(agent);
+    const card = document.createElement('details'); card.className = 'agent-node'; card.open = Boolean(agent.mapOpen);
+    card.addEventListener('toggle', () => { agent.mapOpen = card.open; });
+    const summary = document.createElement('summary');
+    const time = document.createElement('span');
+    if (status === 'active') time.dataset.start = String(agent.at);
+    time.textContent = webElapsed((status === 'active' ? Date.now() : agent.until || Date.now()) - agent.at);
+    summary.append(agentHeading(agent.input || agent.text, status), agentMeta(agent.text, time, `${own.length} step${own.length === 1 ? '' : 's'}`));
+    card.appendChild(summary);
+    if (agent.input) card.appendChild(webActivityCode('Task', agent.input));
+    if (agent.output) card.appendChild(webActivityCode(status === 'failed' ? 'Error' : 'Report', agent.output));
+    own.forEach((step, i) => card.appendChild(webActivityStepRow(step, webStepStatus(step, status === 'active' && i === own.length - 1))));
+    return card;
+  }
+
+  function agentHeading(text, status) {
+    const heading = document.createElement('div'); heading.className = `agent-name ${status}`;
+    const dot = document.createElement('span'); dot.className = 'agent-dot';
+    const label = document.createElement('span'); label.textContent = text;
+    heading.append(dot, label);
+    return heading;
+  }
+
+  function agentMeta(...parts) {
+    const meta = document.createElement('div'); meta.className = 'agent-meta';
+    // Parts are spans so CSS can add the dot separator and skip a timer that is still empty.
+    meta.append(...parts.map((part) => (typeof part === 'string' ? Object.assign(document.createElement('span'), { textContent: part }) : part)));
+    return meta;
   }
 
   /**
@@ -1271,7 +1454,7 @@
     const summary = document.createElement('summary');
     const label = document.createElement('span'); label.textContent = 'Thinking';
     const time = document.createElement('span');
-    time.className = 'thinking-time live';
+    time.className = 'thinking-time';
     time.dataset.start = String(message.thinkingStartedAt || Date.now());
     summary.append(label, time);
     const body = document.createElement('div');
@@ -1282,36 +1465,72 @@
     return details;
   }
 
-  // One shared ticker keeps every live thinking timer counting between renders.
+  // One shared ticker keeps every live timer counting between renders.
+  function webElapsed(ms) {
+    const seconds = Math.round(ms / 1000);
+    return seconds < 1 ? '' : seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  }
   setInterval(() => {
-    for (const el of document.querySelectorAll('.thinking-time.live')) {
-      const seconds = Math.round((Date.now() - Number(el.dataset.start)) / 1000);
-      el.textContent = seconds < 1 ? '' : seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-    }
+    for (const el of document.querySelectorAll('[data-start]')) el.textContent = webElapsed(Date.now() - Number(el.dataset.start));
   }, 1000);
+
+  // The working indicator is a spark that blooms and folds back, glyph by glyph.
+  // Frames come from the wall clock so a rebuilt row continues instead of restarting.
+  // The working icon is the Vectra "V"; CSS pulses it, so every frame is the same glyph.
+  const SPARK_FRAMES = 'V';
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function sparkFrame() {
+    return reducedMotion.matches ? 'V' : SPARK_FRAMES[Math.floor(Date.now() / 130) % SPARK_FRAMES.length];
+  }
+  setInterval(() => {
+    if (state.busy) for (const el of document.querySelectorAll('.web-spark')) el.textContent = sparkFrame();
+  }, 130);
 
   function buildWebActivityLog(steps) {
     const log = document.createElement('div'); log.className = 'web-activity-log';
-    const list = steps && steps.length ? steps : [{ text: "Wakin' up…" }];
+    const list = steps && steps.length ? steps : [{ text: 'Starting…' }];
+    // Each subagent is one box holding its own steps, wherever they fall in
+    // the timeline: parallel agents interleave, so position cannot group them.
+    const boxed = new Set(list.filter((step) => step.agent && step.id).map((step) => step.id));
     let index = 0;
     while (index < list.length) {
-      const role = list[index].role;
+      const first = list[index];
+      if (boxed.has(first.agentId)) { index++; continue; }
+      if (boxed.has(first.id)) {
+        log.appendChild(buildWebActivityGroup(first.role, [first, ...list.filter((step) => step.agentId === first.id)], first.status === 'active'));
+        index++;
+        continue;
+      }
+      // Steps without an agent id (older logs) group by consecutive role instead.
+      const role = first.role;
       let end = index + 1;
-      if (role) while (end < list.length && list[end].role === role) end++;
+      // A new `agent` step starts a new group, so each delegation gets its own box.
+      if (role) while (end < list.length && list[end].role === role && !list[end].agent) end++;
       const group = list.slice(index, end);
       const isLastGroup = end === list.length;
       if (role) log.appendChild(buildWebActivityGroup(role, group, isLastGroup));
-      else group.forEach((step, i) => log.appendChild(webActivityStepRow(step, isLastGroup && i === group.length - 1)));
+      else group.forEach((step, i) => log.appendChild(webActivityStepRow(step, webStepStatus(step, isLastGroup && i === group.length - 1))));
       index = end;
     }
     return log;
   }
 
+  function webStepStatus(step, isLast) {
+    if (step.agent) return step.status || 'done';
+    return step.status === 'failed' ? 'failed' : isLast && step.status !== 'done' ? 'active' : 'done';
+  }
+
+  /** One subagent's work: its box is the header, its own steps nest underneath. */
   function buildWebActivityGroup(role, steps, isLastGroup) {
-    const details = document.createElement('details'); details.className = 'web-activity-group'; details.open = isLastGroup;
-    const summary = document.createElement('summary'); summary.textContent = webRoleLabel(role);
+    const head = steps[0].agent ? steps[0] : { text: webRoleLabel(role), at: steps[0].at, until: steps[steps.length - 1].until, status: steps[steps.length - 1].status };
+    const own = steps[0].agent ? steps.slice(1) : steps;
+    const details = document.createElement('details'); details.className = 'web-activity-group'; details.open = steps[0].groupOpen ?? isLastGroup;
+    details.addEventListener('toggle', () => { steps[0].groupOpen = details.open; });
+    const summary = document.createElement('summary');
+    summary.appendChild(webActivityStepRow({ ...head, hint: head.input, input: '', output: '' }, webStepStatus(head, isLastGroup)));
     details.appendChild(summary);
-    steps.forEach((step, i) => details.appendChild(webActivityStepRow(step, isLastGroup && i === steps.length - 1)));
+    own.forEach((step, i) => details.appendChild(webActivityStepRow(step, webStepStatus(step, isLastGroup && i === own.length - 1))));
+    if (head.output) details.appendChild(webActivityCode(head.status === 'failed' ? 'Error' : 'Report', head.output));
     return details;
   }
 
@@ -1319,8 +1538,16 @@
     const details = document.createElement('details'); details.className = 'web-execution-trail'; details.open = !!message.pending;
     const summary = document.createElement('summary');
     const duration = webActivityDuration(message.activityLog);
-    summary.textContent = `${message.pending ? 'Vectra is working' : 'Work log'} · ${message.activityLog.length} step${message.activityLog.length === 1 ? '' : 's'}${duration ? ` · ${duration}` : ''}`;
-    details.append(summary, buildWebActivityLog(message.activityLog));
+    const plural = (total, word) => (total ? ` · ${total} ${word}${total === 1 ? '' : 's'}` : '');
+    summary.textContent = `${message.pending ? 'Vectra is working' : 'Work log'}${plural(message.activityLog.length, 'step')}` +
+      plural(message.activityLog.filter((step) => step.tool && step.tool !== 'model_call' && step.tool !== 'workspace_context').length, 'tool call') +
+      `${plural(message.activityLog.filter((step) => step.agent).length, 'agent')}${duration ? ` · ${duration}` : ''}`;
+    details.appendChild(summary);
+    for (const line of webRunDigest(message.activityLog)) {
+      const digest = document.createElement('div'); digest.className = 'web-activity-digest'; digest.textContent = line;
+      details.appendChild(digest);
+    }
+    details.appendChild(buildWebActivityLog(message.activityLog));
     return details;
   }
 
@@ -1332,24 +1559,54 @@
     return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
   }
 
-  function webActivityStepRow(step, isLast) {
-    const status = step.status === 'failed' ? 'failed' : isLast && step.status !== 'done' ? 'active' : 'done';
-    const row = document.createElement('div'); row.className = `web-activity-step ${status}`;
-    const icon = document.createElement('span');
-    if (status === 'active') { icon.className = 'web-spark'; icon.setAttribute('aria-hidden', 'true'); }
-    else { icon.className = 'web-activity-check'; icon.textContent = status === 'failed' ? '!' : '✓'; }
+  /**
+   * One log entry: a status icon on the timeline rail and a box beside it.
+   * A step with tool input or output is a <details> box, so its arrow expands
+   * the details; a plain progress line is the same box without an arrow.
+   */
+  function webActivityStepRow(step, status) {
+    const row = document.createElement('div'); row.className = `web-activity-step ${status}${step.note ? ' note' : ''}`;
+    const icon = document.createElement('span'); icon.setAttribute('aria-hidden', 'true');
+    icon.className = status === 'active' ? 'web-spark' : 'web-activity-check';
+    icon.textContent = status === 'active' ? sparkFrame() : status === 'failed' ? '!' : step.note ? '›' : '✓';
+    const expandable = Boolean(step.input || step.output);
+    const box = document.createElement(expandable ? 'details' : 'div'); box.className = 'web-activity-box';
+    const head = document.createElement(expandable ? 'summary' : 'div');
     const label = document.createElement('span'); label.className = 'web-activity-label'; label.textContent = step.text;
-    row.append(icon, label);
+    // Rows are rebuilt on every event; a wall-clock delay keeps the shimmer from restarting.
+    if (status === 'active') label.style.animationDelay = `-${Date.now() % 1800}ms`;
+    head.appendChild(label);
+    const hint = [step.hint ?? webStepHint(step.input), step.summary || (step.tool && status === 'done' ? webResultHint(step.output) : '')].filter(Boolean).join(' · ');
+    if (hint) { const detail = document.createElement('span'); detail.className = 'web-activity-hint'; detail.textContent = hint; head.appendChild(detail); }
     if (step.at) { const time = document.createElement('span'); time.className = 'web-activity-time';
-      time.textContent = webActivityDuration([step]); row.appendChild(time); }
-    if (step.input || step.output) {
-      const detail = document.createElement('details'); detail.className = 'web-activity-detail';
-      const summary = document.createElement('summary'); summary.textContent = step.output ? (status === 'failed' ? 'Error' : 'Input & result') : 'Input'; detail.appendChild(summary);
-      if (step.input) detail.appendChild(webActivityCode('Input', step.input));
-      if (step.output) detail.appendChild(webActivityCode(status === 'failed' ? 'Error' : 'Result', step.output));
-      row.appendChild(detail);
+      if (status === 'active') time.dataset.start = String(step.at);
+      time.textContent = status === 'active' ? webElapsed(Date.now() - step.at) : webActivityDuration([step]); head.appendChild(time); }
+    box.appendChild(head);
+    if (expandable) {
+      box.open = Boolean(step.open);
+      box.addEventListener('toggle', () => { step.open = box.open; });
+      if (step.tool) box.appendChild(webActivityCode('Tool', step.tool));
+      if (step.input) box.appendChild(webActivityCode('Input', step.input));
+      if (step.output) box.appendChild(webActivityCode(status === 'failed' ? 'Error' : 'Result', step.output));
     }
+    row.append(icon, box);
     return row;
+  }
+
+  /** The one argument worth showing on a collapsed tool box, such as its path or command. */
+  function webStepHint(input) {
+    try {
+      const args = JSON.parse(input);
+      const value = args.path ?? args.file_path ?? args.command ?? args.query ?? args.url ?? args.pattern;
+      return typeof value === 'string' ? value : '';
+    } catch { return ''; }
+  }
+
+  /** The outcome worth showing on a collapsed tool box: its one result line, or how many lines came back. */
+  function webResultHint(output) {
+    const lines = String(output || '').replace(/^ACTION [^\n]*\n(?:RESULT\n)?/, '').split('\n').filter((line) => line.trim());
+    if (!lines.length || /^[[{]/.test(lines[0].trim())) return '';
+    return lines.length > 1 ? `${lines.length} lines` : lines[0].length > 80 ? `${lines[0].slice(0, 79)}…` : lines[0].trim();
   }
 
   function webActivityCode(title, value) {

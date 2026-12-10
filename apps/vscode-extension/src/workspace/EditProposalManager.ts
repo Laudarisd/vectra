@@ -1,13 +1,14 @@
-// Beginner guide: Handles e di tp ro po sa lm an ag er responsibilities for Vectra.
+// Beginner guide: Holds every proposed file change until the user accepts or rejects it, then applies or drops it.
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
 import { EditProposal } from '../types';
-import { normalizeAgentPath, resolveWorkspacePath } from '../utils/path';
+import { agentWorktreeRoot, normalizeAgentPath, resolveWorkspacePath } from '../utils/path';
 import { sha256, sha256Bytes, stripEnclosingCodeFence } from '../utils/text';
 import { createDocumentBytes, documentFormatForPath, extractDocumentText, isWritableDocumentFormat } from '../documents/DocumentCodec';
 import { WorkspaceTools } from './WorkspaceTools';
 import { ApprovalState } from '../agent/AgentSession';
+import { applyHunk, diffLines, revertHunk } from '../review/lineDiff';
 
 /**
  * Owns Vectra's review-before-write boundary.
@@ -22,10 +23,26 @@ export class EditProposalManager {
   private readonly proposals = new Map<string, EditProposal>();
   private readonly approvals = new ApprovalState();
 
+  private readonly listeners = new Set<() => void>();
+
   constructor(private readonly tools: WorkspaceTools) {}
 
+  /** Runs `listener` after the review list changes, so the chat panel and the editor stay in step. */
+  onDidChange(listener: () => void): { dispose(): void } {
+    this.listeners.add(listener);
+    return { dispose: () => this.listeners.delete(listener) };
+  }
+
+  private notify(): void {
+    // Changes inside a subagent's worktree are not on the user's review list.
+    if (!agentWorktreeRoot()) for (const listener of this.listeners) listener();
+  }
+
   list(): EditProposal[] {
-    return [...this.proposals.values()].sort((a, b) => b.createdAt - a.createdAt);
+    // A subagent's worktree has its own proposals; the review list and every
+    // pending-path check only ever see the ones for where the caller works.
+    const scope = agentWorktreeRoot();
+    return [...this.proposals.values()].filter((proposal) => proposal.scope === scope).sort((a, b) => b.createdAt - a.createdAt);
   }
 
   get(id: string): EditProposal | undefined {
@@ -34,7 +51,7 @@ export class EditProposalManager {
 
   getPendingForPath(filePath: string): EditProposal | undefined {
     const normalized = normalizeAgentPath(filePath);
-    return [...this.proposals.values()].find(
+    return this.list().find(
       (proposal) => proposal.status === 'pending' && normalizeAgentPath(proposal.path) === normalized
     );
   }
@@ -63,6 +80,7 @@ export class EditProposalManager {
       pending.proposedContent = proposedContent;
       pending.reason = reason;
       pending.createdAt = Date.now();
+      this.notify();
       return pending;
     }
 
@@ -192,6 +210,53 @@ export class EditProposalManager {
     await this.applyProposal(proposal);
     proposal.status = 'accepted';
     this.approvals.approve(id);
+    this.notify();
+  }
+
+  /**
+   * Applies one changed block of a pending text edit and leaves the other
+   * blocks pending. The last block finishes the proposal like a normal accept.
+   */
+  async acceptHunk(id: string, index: number): Promise<void> {
+    const proposal = this.requireProposal(id);
+    const hunks = diffLines(proposal.baseContent, proposal.proposedContent);
+    if (proposal.kind !== 'modify' || proposal.contentType !== 'text' || hunks.length <= 1 || !hunks[index]) return this.accept(id);
+    await this.assertFresh(proposal);
+    const next = applyHunk(proposal.baseContent, hunks[index]);
+    await this.applyProposal({ ...proposal, proposedContent: next });
+    proposal.baseContent = next;
+    proposal.baseHash = sha256(next);
+    this.notify();
+  }
+
+  /** Drops one changed block from a pending text edit. Dropping the last block rejects the proposal. */
+  rejectHunk(id: string, index: number): void {
+    const proposal = this.requireProposal(id);
+    const hunks = diffLines(proposal.baseContent, proposal.proposedContent);
+    if (proposal.kind !== 'modify' || proposal.contentType !== 'text' || hunks.length <= 1 || !hunks[index]) return this.reject(id);
+    proposal.proposedContent = revertHunk(proposal.proposedContent, hunks[index]);
+    this.notify();
+  }
+
+  /**
+   * Writes a proposal straight to disk and forgets it. Only for a subagent's
+   * own git worktree: nothing there reaches the real workspace until the
+   * agent finishes and its changes are proposed for review as a whole.
+   */
+  async writeIsolated(id: string): Promise<void> {
+    const proposal = this.requireProposal(id);
+    if (!proposal.scope) throw new Error('Only a subagent worktree change can skip review.');
+    this.proposals.delete(id);
+    this.approvals.approve(id);
+    const resolved = resolveWorkspacePath(proposal.path);
+    if (proposal.kind === 'delete') {
+      await vscode.workspace.fs.delete(resolved.uri, { recursive: false, useTrash: false });
+      return;
+    }
+    await vscode.workspace.fs.createDirectory(resolved.uri.with({ path: path.posix.dirname(resolved.uri.path) }));
+    await vscode.workspace.fs.writeFile(resolved.uri, proposal.binaryOutputBase64
+      ? Buffer.from(proposal.binaryOutputBase64, 'base64')
+      : Buffer.from(proposal.proposedContent, 'utf8'));
   }
 
   async acceptAllPending(): Promise<void> {
@@ -203,12 +268,14 @@ export class EditProposalManager {
       proposal.status = 'accepted';
       this.approvals.approve(proposal.id);
     }
+    this.notify();
   }
 
   reject(id: string): void {
     const proposal = this.requireProposal(id);
     proposal.status = 'rejected';
     this.approvals.reject(id);
+    this.notify();
   }
 
   /**
@@ -225,6 +292,7 @@ export class EditProposalManager {
     await this.assertMatchesApplied(proposal);
     await this.revertProposal(proposal);
     proposal.status = 'undone';
+    this.notify();
   }
 
   rejectAllPending(): void {
@@ -234,6 +302,7 @@ export class EditProposalManager {
         this.approvals.reject(proposal.id);
       }
     }
+    this.notify();
   }
 
   clearCompleted(): void {
@@ -243,8 +312,11 @@ export class EditProposalManager {
   }
 
   private store(proposal: EditProposal): EditProposal {
+    const scope = agentWorktreeRoot();
+    if (scope) proposal.scope = scope;
     this.proposals.set(proposal.id, proposal);
     this.approvals.request('edit', proposal, proposal.id);
+    this.notify();
     return proposal;
   }
 

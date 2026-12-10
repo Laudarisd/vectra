@@ -1,9 +1,13 @@
-// Beginner guide: Starts the VS Code extension and connects its commands, services, and sidebar.
+// Beginner guide: Starts the extension: creates its services and registers every command.
 import * as vscode from 'vscode';
 import { AgentController } from './agent/AgentController';
 import { ProviderManager } from './providers/ProviderManager';
 import { ContextCollector } from './workspace/ContextCollector';
 import { DIFF_SCHEME, DiffContentProvider } from './workspace/DiffContentProvider';
+import { InlineReview } from './review/InlineReview';
+import { InlineSuggestions } from './completion/InlineSuggestions';
+import { SUGGESTION_BLOCKED_COMMAND, SUGGESTION_STATUS_COMMAND, SUGGESTION_WORKING_COMMAND, SuggestionStatus } from './completion/SuggestionStatus';
+import { completionModel } from './completion/completionText';
 import { EditProposalManager } from './workspace/EditProposalManager';
 import { PlanManager } from './state/PlanManager';
 import { TodoManager } from './state/TodoManager';
@@ -76,6 +80,45 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
   status.command = 'vectra.open';
   status.show();
 
+  // A change accepted or rejected in the editor must show up in the chat panel too.
+  // Typing suggestions: only in Agent mode, with a model selected, and never while a request is using the model.
+  // The status bar item shows which of these is in the way, so a missing suggestion is never a mystery.
+  const suggestionStatus = new SuggestionStatus(() => {
+    const config = getConfig();
+    if (!config.inlineSuggestions) return 'they are turned off in settings (vectra.inlineSuggestions)';
+    if (chat.mode !== 'agent') return 'Vectra is not in Agent mode';
+    if (!completionModel(config)) return 'no model is selected';
+    if (!vscode.workspace.isTrusted) return 'this workspace is not trusted';
+    if (chat.isBusy) return 'Vectra is busy with a request';
+    return undefined;
+  }, (state, detail) => chat.showSuggestionState(state, detail));
+  chat.onModeChanged = () => suggestionStatus.refresh();
+  context.subscriptions.push(
+    suggestionStatus,
+    vscode.workspace.onDidChangeConfiguration((event) => { if (event.affectsConfiguration('vectra')) suggestionStatus.refresh(); }),
+    vscode.window.onDidChangeActiveTextEditor(() => suggestionStatus.refresh()),
+    vscode.languages.registerInlineCompletionItemProvider({ pattern: '**' }, new InlineSuggestions(providers, suggestionStatus)),
+    // The editor toolbar swaps between three icons; all of them open the same explanation.
+    ...[SUGGESTION_WORKING_COMMAND, SUGGESTION_BLOCKED_COMMAND].map((id) => vscode.commands.registerCommand(id, () => vscode.commands.executeCommand(SUGGESTION_STATUS_COMMAND))),
+    vscode.commands.registerCommand(SUGGESTION_STATUS_COMMAND, async () => {
+      suggestionStatus.refresh();
+      const reason = suggestionStatus.reason;
+      if (reason === 'no model is selected') {
+        const pick = await vscode.window.showWarningMessage('Vectra typing suggestions need a model. None is selected for the current connection.', 'Select model');
+        if (pick) await vscode.commands.executeCommand('vectra.selectModel');
+        return;
+      }
+      const detail = reason
+        ? `Typing suggestions are not available: ${reason}.`
+        : `Typing suggestions are on, using ${completionModel(getConfig())}. Pause while typing, or write a comment and press Enter; Tab accepts.`;
+      const failure = suggestionStatus.error ? ` The last request failed: ${suggestionStatus.error}` : '';
+      const toggle = getConfig().inlineSuggestions ? 'Turn off' : 'Turn on';
+      if (await vscode.window.showInformationMessage(detail + failure, toggle) === toggle) {
+        await vscode.workspace.getConfiguration('vectra').update('inlineSuggestions', !getConfig().inlineSuggestions, vscode.ConfigurationTarget.Global);
+      }
+    })
+  );
+  context.subscriptions.push(new InlineReview(patches, () => getConfig().inlineReview), patches.onDidChange(() => void chat.refresh()));
   context.subscriptions.push(
     localLlama,
     commands,
@@ -140,13 +183,8 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
       await configureClaude(credentials, providers, chat);
     }),
     vscode.commands.registerCommand('vectra.selectCloudConnection', async () => {
-      const current = getConfig().provider;
-      const picked = await vscode.window.showQuickPick([
-        { label: '$(account) Continue with ChatGPT', description: 'Use an eligible ChatGPT plan', action: 'chatgpt' as const, picked: current === 'chatgpt' },
-        { label: '$(key) Connect Claude', description: 'Use an Anthropic Console API key', action: 'claude' as const, picked: current === 'anthropic' }
-      ], { title: 'Vectra: Cloud AI', placeHolder: 'Choose a cloud connection' });
-      if (picked?.action === 'chatgpt') await configureChatGPT(chatgpt, providers, chat);
-      if (picked?.action === 'claude') await configureClaude(credentials, providers, chat);
+      // The first button is account sign-in only. Claude has none for other apps, so it is reached through API Key.
+      await configureChatGPT(chatgpt, providers, chat);
     }),
     vscode.commands.registerCommand('vectra.selectProvider', async () => {
       const picked = await vscode.window.showQuickPick(providerItems(), {

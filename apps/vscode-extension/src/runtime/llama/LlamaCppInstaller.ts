@@ -1,4 +1,4 @@
-// Beginner guide: Handles l la ma cp pi ns ta ll er responsibilities for Vectra.
+// Beginner guide: Finds, downloads and verifies the llama.cpp build that fits this computer.
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
@@ -8,7 +8,7 @@ import { fetchJson } from '../../utils/http';
 import { downloadFile } from '../../models/ModelDownloader';
 
 const execFileAsync = promisify(execFile);
-const RELEASES_URL = 'https://api.github.com/repos/ggml-org/llama.cpp/releases/latest';
+const RELEASES_URL = 'https://api.github.com/repos/ggml-org/llama.cpp/releases';
 const USER_AGENT = 'Mozilla/5.0 (compatible; Vectra/1.0; +https://github.com/Laudarisd/vectra)';
 const API_TIMEOUT_MS = 15_000;
 const VERIFY_TIMEOUT_MS = 10_000;
@@ -42,16 +42,17 @@ function candidatePatterns(hasCuda: boolean): RegExp[] {
     ];
     return hasCuda ? [...cuda, ...cpu] : cpu;
   }
+  // macOS and Linux builds are published as .tar.gz now; older ones were .zip.
   if (process.platform === 'darwin') {
     return arch === 'arm64'
-      ? [/^llama-.*-bin-macos-arm64\.zip$/i]
-      : [/^llama-.*-bin-macos-x64\.zip$/i];
+      ? [/^llama-.*-bin-macos-arm64\.(?:zip|tar\.gz)$/i]
+      : [/^llama-.*-bin-macos-x64\.(?:zip|tar\.gz)$/i];
   }
-  // Linux prebuilts only cover glibc x64 (Ubuntu runner); other distros/arches
-  // find nothing here and the caller falls back to a manual-install prompt.
-  if (arch === 'x64') {
-    const cuda = [/^llama-.*-bin-ubuntu-cuda[\w.-]*-x64\.zip$/i];
-    const cpu = [/^llama-.*-bin-ubuntu-x64\.zip$/i];
+  // Linux prebuilts are glibc builds (Ubuntu runner) for x64 and arm64; other
+  // distros/arches find nothing here and the caller falls back to a manual-install prompt.
+  if (arch === 'x64' || arch === 'arm64') {
+    const cuda = [new RegExp(`^llama-.*-bin-ubuntu-cuda[\\w.-]*-${arch}\\.(?:zip|tar\\.gz)$`, 'i')];
+    const cpu = [new RegExp(`^llama-.*-bin-ubuntu-${arch}\\.(?:zip|tar\\.gz)$`, 'i')];
     return hasCuda ? [...cuda, ...cpu] : cpu;
   }
   return [];
@@ -59,11 +60,31 @@ function candidatePatterns(hasCuda: boolean): RegExp[] {
 
 /** Fetches the latest llama.cpp release and picks the asset matching this OS/arch/GPU, or undefined if nothing matches. */
 export async function findLatestAsset(hasCuda: boolean, signal?: AbortSignal): Promise<LlamaCppAsset | undefined> {
-  const release = await fetchJson<GithubRelease>(
-    RELEASES_URL,
-    { signal, headers: { 'User-Agent': USER_AGENT, Accept: 'application/vnd.github+json' } },
-    API_TIMEOUT_MS
-  );
+  const get = <T>(url: string) => fetchJson<T>(url, { signal, headers: { 'User-Agent': USER_AGENT, Accept: 'application/vnd.github+json' } }, API_TIMEOUT_MS);
+  const latest = await get<GithubRelease>(`${RELEASES_URL}/latest`);
+  const direct = pickAsset(latest, hasCuda);
+  if (direct) return direct;
+  // llama.cpp's "latest" release is now a version marker without binaries. Its
+  // nightly-tag.txt names the build (for example b12977) whose release has them.
+  const marker = latest.assets?.find((asset) => asset.name === 'nightly-tag.txt')?.browser_download_url;
+  if (marker) {
+    try {
+      const tag = (await (await fetch(marker, { signal, headers: { 'User-Agent': USER_AGENT } })).text()).trim();
+      const built = /^[\w.-]+$/.test(tag) ? pickAsset(await get<GithubRelease>(`${RELEASES_URL}/tags/${tag}`), hasCuda) : undefined;
+      if (built) return built;
+    } catch {
+      // Fall through to the most recent builds.
+    }
+  }
+  for (const release of await get<GithubRelease[]>(`${RELEASES_URL}?per_page=10`)) {
+    const recent = pickAsset(release, hasCuda);
+    if (recent) return recent;
+  }
+  return undefined;
+}
+
+/** The file in one release that fits this OS, CPU and GPU, by pattern priority. */
+function pickAsset(release: GithubRelease, hasCuda: boolean): LlamaCppAsset | undefined {
   const assets = release.assets ?? [];
   for (const pattern of candidatePatterns(hasCuda)) {
     const match = assets.find((asset) => asset.name && pattern.test(asset.name));

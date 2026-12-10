@@ -1,4 +1,4 @@
-// Role definitions and isolated tool sets for specialized subagents.
+// Beginner guide: Role definitions and isolated tool sets for specialized subagents.
 import { VectraDeepTool, VectraHostToolExecutor, VectraToolDefinition, VectraToolRisk } from './contracts';
 import { createVectraDiscoveryTools, createVectraHostTools } from './deepTools';
 
@@ -91,6 +91,9 @@ export interface VectraSubagentSpec<TContext = unknown> {
  * if callers want to throttle subagent-originated tool calls; this function
  * has no concurrency concerns of its own.
  */
+/** Every role checks its own result before it reports, so the orchestrator is not handed unverified claims. */
+const VALIDATE_BEFORE_REPORTING = 'Before you report, validate your result against the task you were given: re-check each claim against the files or sources you actually read, read back any file you changed, and say what you verified and what you could not.';
+
 export function buildVectraSubagentSpecs<TContext>(
   definitions: readonly VectraToolDefinition[],
   execute: VectraHostToolExecutor<TContext>,
@@ -112,6 +115,6 @@ export function buildVectraSubagentSpecs<TContext>(
     const tools = completeWithTools
       ? createVectraHostTools(roleDefinitions, executeForRole)
       : createVectraDiscoveryTools(roleDefinitions, executeForRole);
-    return { name: role.name, description: role.description, systemPrompt: role.systemPrompt, tools };
+    return { name: role.name, description: role.description, systemPrompt: `${role.systemPrompt} ${VALIDATE_BEFORE_REPORTING}`, tools };
   });
 }

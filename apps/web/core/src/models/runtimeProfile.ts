@@ -1,4 +1,4 @@
-// Beginner guide: Handles r un ti me pr of il e responsibilities for Vectra.
+// Beginner guide: Handles runtime profile responsibilities for Vectra.
 export type LlamaRuntimeMode = 'gpu-resident' | 'hybrid' | 'cpu';
 export type LlamaThreadProfile = 'auto' | 'performance' | 'efficiency';
 
@@ -59,6 +59,10 @@ export function buildLlamaRuntimeProfile(input: LlamaRuntimeProfileInput): Llama
   add(args, input.supportedFlags, '--ubatch-size', String(memory.microBatchSize));
   add(args, input.supportedFlags, '--cache-prompt');
   add(args, input.supportedFlags, '--cache-reuse', '256');
+  // llama-server keeps up to 8 GiB of old prompts in RAM by default; cap it.
+  add(args, input.supportedFlags, '--cache-ram', memory.pressure === 'high' ? '256' : '1024');
+  // Idle worker threads sleep instead of busy-waiting, which is what keeps a laptop hot between tokens.
+  add(args, input.supportedFlags, '--poll', '0');
   add(args, input.supportedFlags, '--jinja');
   add(args, input.supportedFlags, '--spec-type', 'ngram-cache');
   add(args, input.supportedFlags, '--metrics');

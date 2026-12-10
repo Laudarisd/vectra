@@ -1,3 +1,4 @@
+// Beginner guide: Sends model requests through the signed-in ChatGPT account.
 import { ChatGPTAuthManager } from '../auth/chatgpt';
 import { Attachment, ModelInfo, ProviderRequest, TextProvider } from '../types';
 

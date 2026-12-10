@@ -1,4 +1,4 @@
-// Beginner guide: Handles p ro to co l responsibilities for Vectra.
+// Beginner guide: Builds the system prompts and parses the JSON action envelope the model replies with.
 import { AgentEnvelope, AgentMode } from '../types';
 import { AGENT_ACTION_SCHEMA, AGENT_TOOL_DEFINITIONS, AGENT_TOOL_GUIDANCE } from './ExtensionToolCatalog';
 import { visibleModelText } from '../utils/modelText';
@@ -77,7 +77,7 @@ export function buildSystemPrompt(mode: AgentMode): string {
  */
 export function parseAgentEnvelope(raw: string): AgentEnvelope {
   const trimmed = visibleModelText(raw);
-  const base = [trimmed, stripFence(trimmed), extractObject(trimmed)].filter(Boolean) as string[];
+  const base = [trimmed, stripFence(trimmed), extractObject(trimmed), firstJsonObject(trimmed)].filter(Boolean) as string[];
   // Long file content regularly breaks a local model's JSON with literal
   // newlines/tabs inside string values. Trying a repaired variant rescues the
   // requested write instead of dropping it as a "formatting hiccup".
@@ -244,6 +244,30 @@ function looksLikeRawJson(value: string): boolean {
 
 function stripFence(value: string): string {
   return value.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+}
+
+/**
+ * The first complete JSON object in a reply. A model sometimes writes its tool
+ * call and then, in the same reply, a second object guessing the result; only
+ * the first is a real request, and the rest must not block it from running.
+ */
+function firstJsonObject(value: string): string {
+  const start = value.indexOf('{');
+  if (start < 0) return '';
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < value.length; index++) {
+    const character = value[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (character === '\\') escaped = true;
+      else if (character === '"') inString = false;
+    } else if (character === '"') inString = true;
+    else if (character === '{') depth++;
+    else if (character === '}' && --depth === 0) return value.slice(start, index + 1);
+  }
+  return '';
 }
 
 function extractObject(value: string): string {

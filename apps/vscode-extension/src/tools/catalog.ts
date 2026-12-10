@@ -1,4 +1,4 @@
-// Canonical catalog of tools available to Vectra.
+// Beginner guide: Canonical catalog of tools available to Vectra.
 import { VectraToolDefinition } from './contracts';
 
 /** Canonical metadata for real Vectra host capabilities used by every UI. */

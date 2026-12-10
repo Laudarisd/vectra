@@ -1,4 +1,4 @@
-// Routes validated tool actions to host implementations.
+// Beginner guide: Routes validated tool actions to host implementations.
 import type { AgentEventStream } from '../agent/AgentSession';
 
 export type ToolHandler<TAction, TContext, TResult> = (action: TAction, context: TContext) => Promise<TResult> | TResult;

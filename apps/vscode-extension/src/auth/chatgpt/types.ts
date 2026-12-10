@@ -1,3 +1,4 @@
+// Beginner guide: Data shapes for a ChatGPT sign-in session and its tokens.
 export interface ChatGPTIdentity {
   email: string;
   name?: string;

@@ -1,4 +1,4 @@
-// Beginner guide: Checks that l la ma r un ti me p ro fi le.t es t behavior stays correct as the project changes.
+// Beginner guide: Checks that llama runtime profile behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildLlamaRuntimeProfile, parseLlamaServerFlags } = require('../build/runtime/llama/LlamaRuntimeProfile.js');
@@ -20,6 +20,20 @@ test('resident GPU profile adapts context, quantizes KV cache, and enables promp
   assert.ok(profile.args.includes('--cache-type-k'));
   assert.deepEqual(profile.args.slice(profile.args.indexOf('--batch-size'), profile.args.indexOf('--batch-size') + 2), ['--batch-size', '256']);
   assert.deepEqual(profile.args.slice(profile.args.indexOf('--ubatch-size'), profile.args.indexOf('--ubatch-size') + 2), ['--ubatch-size', '128']);
+});
+
+test('resident GPU profile caps CPU threads, the RAM prompt cache, and idle polling', () => {
+  const profile = buildLlamaRuntimeProfile({
+    hardware: { gpus: [{}], maxVramMiB: 16384, cpuCores: 12, totalRamMiB: 32768, platform: 'win32' },
+    modelBytes: 5 * 1024 ** 3,
+    requestedContextSize: 16384,
+    deviceMode: 'auto', gpuLayers: 'auto', splitMode: 'layer', cpuMoe: false, noMmap: false,
+    supportedFlags: parseLlamaServerFlags('--cache-ram --poll')
+  });
+  const value = (flag) => profile.args[profile.args.indexOf(flag) + 1];
+  assert.equal(value('-t'), '4');
+  assert.equal(value('--cache-ram'), '1024');
+  assert.equal(value('--poll'), '0');
 });
 
 test('hybrid profile reduces context and quantizes KV cache', () => {

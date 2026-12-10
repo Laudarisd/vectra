@@ -2,7 +2,7 @@
 (function () {
   const vscode = acquireVsCodeApi();
   const saved = vscode.getState() || {};
-  let mode = saved.mode || 'agent';
+  let mode = saved.mode || 'ask';
   let editingMessageId = saved.editingMessageId || '';
   // A running log of step entries for the current request, oldest first. The
   // last entry is "in progress" (spinner); everything before it is "done"
@@ -13,12 +13,13 @@
   // active, so consecutive same-role entries can render nested under one
   // collapsible group instead of a flat line.
   let activitySteps = [];
-  let activeSubagentRoles = [];
   let streamId = '';
   let streamText = '';
   // Live model reasoning (<think> text) for the current request, plus when it started.
   let thinkingText = '';
   let thinkingStartedAt = 0;
+  let runStartedAt = 0;
+  let runUsage = null;
   // Attach finished work logs to their response without rerunning any task.
   const executionHistory = new Map();
   let resolvedPlans = [];
@@ -33,23 +34,27 @@
     messages: [], history: [], proposals: [], todos: [], plan: null, attachments: [], busy: false,
     provider: 'llamaCpp', model: '', localModelName: '', localModelRunning: false,
     visionEnabled: false, hasKey: true, chatgptConnected: false, chatgptAccount: '', isLocal: true, workspaceTrusted: true,
-    deviceMode: 'auto', permissionMode: 'ask', gpuInfo: '', theme: 'auto'
+    deviceMode: 'auto', permissionMode: 'ask', gpuInfo: '', theme: 'auto', activeFile: ''
   };
 
   const $ = (id) => document.getElementById(id);
   const els = {
-    messages: $('messages'), history: $('chatHistory'), historyPanel: $('historyPanel'), attachments: $('attachments'),
+    messages: $('messages'), history: $('chatHistory'), historyPanel: $('historyPanel'), attachments: $('attachments'), suggestions: $('suggestions'), suggestionChip: $('suggestionChip'),
     prompt: $('prompt'), send: $('sendButton'), stop: $('stopButton'), attach: $('attachButton'),
     clear: $('clearButton'), historyToggle: $('historyButton'), permission: $('permissionButton'), cloud: $('cloudConnectionButton'), api: $('apiKeyButton'), local: $('localModelButton'), test: $('testButton'),
     download: $('downloadModelButton'),
     settings: $('settingsButton'), dialog: $('settingsDialog'), runtime: $('runtimeInfo'),
     capability: $('capabilityInfo'), advanced: $('advancedSettingsButton'), support: $('supportButton'),
-    deviceMode: $('deviceMode'), gpuInfo: $('gpuInfo'), themeMode: $('themeMode')
+    deviceMode: $('deviceMode'), gpuInfo: $('gpuInfo'), themeMode: $('themeMode'),
+    runTimer: $('runTimer'), agents: $('agentsButton'), agentsCount: $('agentsCount'), activeFile: $('activeFile'),
+    agentDialog: $('agentDialog'), agentSummary: $('agentSummary'), agentMap: $('agentMap')
   };
 
   document.querySelectorAll('.mode').forEach((control) => control.addEventListener('click', () => {
     mode = control.dataset.mode;
     persistComposerState();
+    // The extension needs the mode too: typing suggestions are offered in Agent mode only.
+    vscode.postMessage({ type: 'modeChanged', mode });
     renderModes();
     updatePlaceholder();
   }));
@@ -75,6 +80,12 @@
   els.deviceMode.addEventListener('change', () => vscode.postMessage({ type: 'setDeviceMode', value: els.deviceMode.value }));
   els.themeMode.addEventListener('change', () => vscode.postMessage({ type: 'setTheme', value: els.themeMode.value }));
   els.support.addEventListener('click', () => vscode.postMessage({ type: 'supportDeveloper' }));
+  els.agents.addEventListener('click', () => {
+    renderAgentMap();
+    els.agentDialog.showModal();
+  });
+  // Suggestions step aside as soon as the user starts typing their own prompt.
+  els.prompt.addEventListener('input', () => renderSuggestions());
   els.prompt.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && editingMessageId) {
       event.preventDefault();
@@ -97,17 +108,19 @@
         const answer = [...state.messages].reverse().find((item) => item.role === 'assistant');
         if (answer) {
           const finishedAt = Date.now();
-          executionHistory.set(answer.id, activitySteps.map((step, index) => ({
+          const finished = activitySteps.map((step, index) => ({
             ...step,
+            status: step.status === 'active' ? 'done' : step.status,
             until: step.until ?? (index === activitySteps.length - 1 ? finishedAt : undefined)
-          })));
+          }));
+          finished.usage = runUsage;
+          executionHistory.set(answer.id, finished);
         }
       }
       // A fresh run starts a fresh step log; a finished run clears it so the
       // next busy period starts empty instead of showing stale steps.
       if (!state.busy || (state.busy && !wasBusy)) {
         activitySteps = [];
-        activeSubagentRoles = [];
         resolvedPlans = [];
         collapsedPlanIds.clear();
         dismissedPlanIds.clear();
@@ -115,7 +128,7 @@
       // Only a brand-new request re-opens a closed checklist. Clearing this on
       // every idle state message made the panel pop back the moment the run
       // finished, which is precisely what the close button is for.
-      if (state.busy && !wasBusy) dismissedTodoSignature = '';
+      if (state.busy && !wasBusy) { dismissedTodoSignature = ''; runStartedAt = Date.now(); runUsage = null; }
       // A finished run auto-hides its checklist: the final summary message now
       // carries what was done, so the panel would only repeat completed items.
       if (wasBusy && !state.busy) dismissedTodoSignature = todoSignature(state.todos);
@@ -155,8 +168,15 @@
     } else if (message.type === 'toolActivity') {
       handleToolActivity(message.activity || {});
       renderMessages();
+    } else if (message.type === 'usage') {
+      runUsage = message.usage || null;
+    } else if (message.type === 'suggestionState') {
+      renderSuggestionState(message.state, message.detail);
+    } else if (message.type === 'activeFile') {
+      state.activeFile = message.value || '';
+      renderStatusBar();
     } else if (message.type === 'error') {
-      pushActivityStep("Uh-oh, somethin' went sideways…");
+      pushActivityStep('Something went wrong…');
       renderMessages();
     }
   });
@@ -185,8 +205,15 @@
     return details;
   }
 
-  function pushActivityStep(text) {
-    const role = activeSubagentRoles[activeSubagentRoles.length - 1];
+  /** The subagent box a step belongs in. Without an id from the host, only a lone running agent can own it. */
+  function stepOwner(agentId) {
+    const running = activitySteps.filter((step) => step.agent && step.status === 'active');
+    const agent = agentId ? activitySteps.find((step) => step.agent && step.id === agentId) : running.length === 1 ? running[0] : null;
+    return agent ? { role: agent.role, agentId: agent.id } : {};
+  }
+
+  function pushActivityStep(text, owner = stepOwner(), note = false) {
+    const { role } = owner;
     const last = activitySteps[activitySteps.length - 1];
     // Structured lifecycle events already updated this tool row with its
     // result. Keep the legacy progress callback for compatibility without
@@ -194,11 +221,18 @@
     if (last?.tool && ((last.status === 'done' && text.startsWith('Completed ·')) || (last.status === 'failed' && text.startsWith('Failed ·')))) return;
     if (last && last.text === text && last.role === role) return;
     if (last) last.until = Date.now();
-    activitySteps.push({ text, role, at: Date.now() });
+    // A note is what the model said while calling a tool; it is instant, so it carries no timer.
+    activitySteps.push(note ? { text, note, ...owner, status: 'done' } : { text, ...owner, at: Date.now() });
   }
 
   function handleToolActivity(activity) {
-    if (!activity.runId || !activity.tool) return;
+    if (activity.event === 'note') {
+      const text = String(activity.label || '').trim();
+      if (text) pushActivityStep(text.length > 320 ? `${text.slice(0, 319)}…` : text, activity.agentId ? stepOwner(activity.agentId) : {}, true);
+      return;
+    }
+    // The `task` call is drawn as its subagent's own box, not as a second tool row.
+    if (!activity.runId || !activity.tool || activity.tool === 'task') return;
     const existing = activitySteps.find((step) => step.runId === activity.runId);
     if (activity.event === 'started') {
       if (existing) return;
@@ -207,9 +241,12 @@
       activitySteps.push({
         runId: activity.runId,
         tool: activity.tool,
-        text: toolDisplayName(activity.tool),
+        text: activity.label || toolDisplayName(activity.tool),
+        // A host label already names the target, so the path hint would repeat it.
+        hint: activity.label ? '' : undefined,
         input: safeActivityValue(activity.input),
-        role: activeSubagentRoles[activeSubagentRoles.length - 1],
+        digest: stepDigest(activity.tool, activity.input),
+        ...(activity.agentId ? stepOwner(activity.agentId) : {}),
         at: Date.now(), status: 'active'
       });
       return;
@@ -217,7 +254,37 @@
     if (!existing) return;
     existing.until = Date.now();
     existing.status = activity.event === 'failed' ? 'failed' : 'done';
+    existing.summary = activity.summary || '';
     existing.output = safeActivityValue(activity.event === 'failed' ? activity.error : activity.output);
+  }
+
+  /** What one tool call looked at or did, read from its arguments before they are shortened for display. */
+  function stepDigest(tool, input) {
+    const args = input && typeof input === 'object' ? input : {};
+    const name = String(tool).replace(/^vectra_/, '');
+    const list = (value) => (Array.isArray(value) ? value : value ? [value] : []).map((item) => (typeof item === 'string' ? item : item?.path)).filter(Boolean);
+    const paths = [...list(args.path), ...list(args.paths), ...list(args.files)];
+    if (name === 'invoke_tool') return stepDigest(args.name, args.arguments);
+    if (name === 'workspace_context') return { kind: 'Started from', values: [...list(args.activeFile), ...list(args.openFiles)] };
+    if (name === 'web_search' || name === 'web_fetch') return { kind: 'Web', values: list(args.query ?? args.url) };
+    if (name === 'search_text' || name === 'search_attachments') return { kind: 'Searched for', values: list(args.query) };
+    if (/^run_/.test(name)) return { kind: 'Ran', values: list(args.command ?? args.path) };
+    if (/^(propose|create|replace|delete|insert|edit|rename|move|copy)_/.test(name)) return { kind: 'Changed', values: paths };
+    if (/^(read|inspect|list|workspace_summary|get_diagnostics|git)/.test(name)) return { kind: 'Looked at', values: paths.length ? paths : [/^git/.test(name) ? name.replace('_', ' ') : 'workspace root'] };
+    return null;
+  }
+
+  /** The finished run in a few lines: everything it looked at, searched for, changed and ran. */
+  function runDigest(steps) {
+    const groups = new Map();
+    for (const step of steps) {
+      if (!step.digest || step.status === 'failed') continue;
+      const values = groups.get(step.digest.kind) || new Set();
+      step.digest.values.forEach((value) => values.add(value));
+      groups.set(step.digest.kind, values);
+    }
+    return [...groups].filter(([, values]) => values.size)
+      .map(([kind, values]) => `${kind}: ${[...values].slice(0, 8).join(', ')}${values.size > 8 ? ` +${values.size - 8} more` : ''}`);
   }
 
   function toolDisplayName(value) {
@@ -239,18 +306,21 @@
     return text.length > 2400 ? `${text.slice(0, 2400)}\n… output shortened` : text;
   }
 
-  /** Tracks which role subagent (if any) is currently active so subsequent
-   * progress lines land inside its collapsible group until it finishes. */
+  /** One `agent` step per subagent instance, keyed by its run id so several
+   * can run in parallel. Steps tagged with that id render inside its box, and
+   * the agent count and Agent map read these steps too. */
   function handleSubagentEvent(subagent) {
     const role = subagent.role || 'general-purpose';
     if (subagent.event === 'started') {
-      activeSubagentRoles.push(role);
       const last = activitySteps[activitySteps.length - 1];
       if (last) last.until = Date.now();
-      activitySteps.push({ text: `${roleLabel(role)}…`, role, at: Date.now() });
+      activitySteps.push({ agent: true, id: subagent.runId, text: roleLabel(role), input: subagent.description || '', role, at: Date.now(), status: 'active' });
     } else {
-      const index = activeSubagentRoles.lastIndexOf(role);
-      if (index !== -1) activeSubagentRoles.splice(index, 1);
+      const agent = activitySteps.findLast((step) => step.agent && step.status === 'active' && (subagent.runId ? step.id === subagent.runId : step.role === role));
+      if (!agent) return;
+      agent.until = Date.now();
+      agent.status = subagent.event === 'failed' ? 'failed' : 'done';
+      agent.output = safeActivityValue(subagent.error || subagent.output);
     }
   }
 
@@ -266,7 +336,6 @@
     const text = els.prompt.value.trim();
     if (!text || state.busy || !state.workspaceTrusted) return;
     activitySteps = [];
-    activeSubagentRoles = [];
     vscode.postMessage({
       type: 'send',
       text,
@@ -321,7 +390,8 @@
   function renderPermissionMode() {
     const full = state.permissionMode === 'full';
     els.permission.innerHTML = `${full ? 'Full permission' : 'Ask me'} <span aria-hidden="true">⌄</span>`;
-    els.permission.classList.toggle('full-permission', full);
+    // The button shows the current choice, so it is always drawn as selected, like the mode buttons.
+    els.permission.classList.add('active');
     els.permission.disabled = state.busy;
     els.permission.title = full
       ? 'Full permission: edits and terminal commands run automatically for this workspace'
@@ -337,14 +407,14 @@
   function renderConnections() {
     const provider = providerLabel(state.provider);
     const isChatGPT = state.provider === 'chatgpt';
-    const isClaude = state.provider === 'anthropic';
-    const cloudLabel = isChatGPT ? `GPT · ${shortName(state.model || state.chatgptAccount || 'Connected', 13)}` : isClaude ? `Claude · ${shortName(state.model || 'Connected', 12)}` : 'Cloud AI';
-    els.cloud.replaceChildren(document.createTextNode(`${cloudLabel} `), Object.assign(document.createElement('span'), { textContent: '⌄' }));
-    els.cloud.title = isChatGPT ? `ChatGPT connected as ${state.chatgptAccount || 'current account'}` : isClaude ? 'Claude connected with Anthropic API' : 'Choose ChatGPT or Claude';
+    const cloudLabel = isChatGPT ? `GPT · ${shortName(state.model || state.chatgptAccount || 'Connected', 13)}` : 'ChatGPT';
+    // This button is the account sign-in. Providers that use a key, Claude included, live under API Key.
+    els.cloud.textContent = cloudLabel;
+    els.cloud.title = isChatGPT ? `ChatGPT connected as ${state.chatgptAccount || 'current account'}` : 'Sign in with your ChatGPT account';
     els.api.textContent = state.isLocal || isChatGPT ? 'API Key' : `API · ${shortName(state.model || provider, 14)}`;
     els.local.textContent = state.localModelName ? `Local · ${shortName(state.localModelName, 17)}` : 'Local Model';
     els.local.classList.toggle('active-connection', state.isLocal);
-    els.cloud.classList.toggle('active-connection', isChatGPT || isClaude);
+    els.cloud.classList.toggle('active-connection', isChatGPT);
     els.api.classList.toggle('active-connection', !state.isLocal && !isChatGPT);
     els.api.classList.toggle('warning', !state.isLocal && !isChatGPT && !state.hasKey);
     els.test.disabled = state.busy;
@@ -390,8 +460,33 @@
         const trail = document.createElement('details');
         trail.className = 'execution-trail';
         const summary = document.createElement('summary');
-        summary.textContent = `Work log · ${completedSteps.length} step${completedSteps.length === 1 ? '' : 's'}`;
-        trail.append(summary, buildActivityLog(completedSteps, true));
+        const usage = completedSteps.usage;
+        const count = (value) => (value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(value));
+        const plural = (total, word) => (total ? ` · ${total} ${word}${total === 1 ? '' : 's'}` : '');
+        const startedAt = completedSteps.find((step) => step.at)?.at;
+        const endedAt = Math.max(0, ...completedSteps.map((step) => step.until || 0));
+        summary.textContent = `Work log · ${completedSteps.length} step${completedSteps.length === 1 ? '' : 's'}` +
+          plural(completedSteps.filter((step) => step.tool && step.tool !== 'model_call' && step.tool !== 'workspace_context').length, 'tool call') +
+          plural(completedSteps.filter((step) => step.agent).length, 'agent') +
+          (startedAt && endedAt > startedAt ? ` · ${formatElapsed(endedAt - startedAt)}` : '') +
+          (usage ? ` · ≈${count(usage.inputTokens + usage.outputTokens)} tokens` : '');
+        trail.appendChild(summary);
+        if (usage) {
+          const local = usage.provider === 'llamaCpp' || usage.provider === 'ollama' || (usage.provider === 'openaiCompatible' && state.isLocal);
+          const totals = document.createElement('div');
+          totals.className = 'activity-usage';
+          totals.textContent = `${usage.model} · ${usage.calls} model call${usage.calls === 1 ? '' : 's'} · ` +
+            `≈${count(usage.inputTokens)} tokens in, ≈${count(usage.outputTokens)} out (estimated) · ` +
+            (local ? 'local model, no API cost' : 'API cost is billed by your provider and not tracked here');
+          trail.appendChild(totals);
+        }
+        for (const line of runDigest(completedSteps)) {
+          const digest = document.createElement('div');
+          digest.className = 'activity-usage';
+          digest.textContent = line;
+          trail.appendChild(digest);
+        }
+        trail.appendChild(buildActivityLog(completedSteps, true));
         card.appendChild(trail);
       }
       if (message.attachments?.length) {
@@ -445,7 +540,99 @@
     // this fallback for restored/host state where no active run is visible.
     if (!state.busy) renderPlans(els.messages);
     renderProposals(els.messages);
+    renderStatusBar();
     requestAnimationFrame(() => { els.messages.scrollTop = els.messages.scrollHeight; });
+  }
+
+  /** Steps of the run in progress, or of the newest finished run that kept a work log. */
+  function currentSteps() {
+    if (state.busy) return activitySteps;
+    const answer = [...state.messages].reverse().find((item) => executionHistory.has(item.id));
+    return answer ? executionHistory.get(answer.id) : [];
+  }
+
+  /** The strip under the composer: run timer, running agent count, and the open editor file. */
+  function renderStatusBar() {
+    const running = state.busy ? activitySteps.filter((step) => step.agent && step.status === 'active').length : 0;
+    els.agentsCount.textContent = `${running} agent${running === 1 ? '' : 's'}`;
+    els.agents.classList.toggle('running', running > 0);
+    els.runTimer.classList.toggle('hidden', !state.busy);
+    els.runTimer.dataset.start = String(runStartedAt);
+    els.runTimer.textContent = formatElapsed(Date.now() - runStartedAt);
+    els.activeFile.classList.toggle('hidden', !state.activeFile);
+    els.activeFile.textContent = state.activeFile.split(/[\\/]/).pop();
+    els.activeFile.title = `${state.activeFile} · open in the editor`;
+    if (els.agentDialog.open) renderAgentMap();
+  }
+
+  /** Agent map: Vectra on the left, every subagent of the current run on the right. */
+  function renderAgentMap() {
+    const steps = currentSteps();
+    const agents = steps.filter((step) => step.agent);
+    els.agentSummary.textContent = agents.length
+      ? `${agents.length} agent${agents.length === 1 ? '' : 's'} · click an agent for details`
+      : 'No subagents in this run';
+    const root = document.createElement('div');
+    root.className = 'agent-node agent-root';
+    root.append(
+      agentHeading('Vectra', state.busy ? 'active' : 'done'),
+      agentMeta(state.localModelName || state.model || providerLabel(state.provider), `${steps.length} step${steps.length === 1 ? '' : 's'}`)
+    );
+    const list = document.createElement('div');
+    list.className = 'agent-list';
+    for (const agent of agents) list.appendChild(agentCard(agent, steps));
+    if (!agents.length) {
+      const empty = document.createElement('div');
+      empty.className = 'agent-empty';
+      empty.textContent = 'Vectra hands parts of larger Agent tasks to planner, researcher, coder, tester, reviewer, security and documentation agents. They appear here while they work.';
+      list.appendChild(empty);
+    }
+    els.agentMap.replaceChildren(root, list);
+  }
+
+  function agentCard(agent, steps) {
+    // An agent owns the steps tagged with its id. A log without ids falls back
+    // to its role, until the same role is started again.
+    const own = agent.id ? steps.filter((step) => step.agentId === agent.id) : [];
+    for (const step of agent.id ? [] : steps.slice(steps.indexOf(agent) + 1)) {
+      if (step.role !== agent.role) continue;
+      if (step.agent) break;
+      own.push(step);
+    }
+    const status = stepStatus(agent);
+    const card = document.createElement('details');
+    card.className = 'agent-node';
+    card.open = Boolean(agent.mapOpen);
+    card.addEventListener('toggle', () => { agent.mapOpen = card.open; });
+    const summary = document.createElement('summary');
+    const time = document.createElement('span');
+    if (status === 'active') time.dataset.start = String(agent.at);
+    time.textContent = formatElapsed((status === 'active' ? Date.now() : agent.until ?? Date.now()) - agent.at);
+    summary.append(agentHeading(agent.input || agent.text, status), agentMeta(agent.text, time, `${own.length} step${own.length === 1 ? '' : 's'}`));
+    card.appendChild(summary);
+    if (agent.input) card.appendChild(activityCode('Task', agent.input));
+    if (agent.output) card.appendChild(activityCode(status === 'failed' ? 'Error' : 'Report', agent.output));
+    own.forEach((step, i) => card.appendChild(activityStepRow(step, stepStatus(step, status === 'active' && i === own.length - 1))));
+    return card;
+  }
+
+  function agentHeading(text, status) {
+    const heading = document.createElement('div');
+    heading.className = `agent-name ${status}`;
+    const dot = document.createElement('span');
+    dot.className = 'agent-dot';
+    const label = document.createElement('span');
+    label.textContent = text;
+    heading.append(dot, label);
+    return heading;
+  }
+
+  function agentMeta(...parts) {
+    const meta = document.createElement('div');
+    meta.className = 'agent-meta';
+    // Parts are spans so CSS can add the dot separator and skip a timer that is still empty.
+    meta.append(...parts.map((part) => (typeof part === 'string' ? Object.assign(document.createElement('span'), { textContent: part }) : part)));
+    return meta;
   }
 
   /** Approval cards are part of the assistant turn, so they move with the chat instead of floating above the composer. */
@@ -672,7 +859,8 @@
         icon.className = 'activity-check';
         icon.textContent = '✓';
       } else if (item.status === 'in_progress') {
-        icon.className = 'activity-spinner';
+        icon.className = 'spark';
+        icon.textContent = sparkFrame();
       } else {
         icon.className = 'todo-bullet';
       }
@@ -692,48 +880,59 @@
     const MAX_LIVE_STEPS = 10;
     const log = document.createElement('div');
     log.className = 'activity-log';
-    const steps = sourceSteps.length ? sourceSteps : [{ text: "Wakin' up…" }];
+    const steps = sourceSteps.length ? sourceSteps : [{ text: 'Starting…' }];
     const visibleLimit = complete ? steps.length : MAX_LIVE_STEPS;
-    const overflow = Math.max(0, steps.length - visibleLimit);
+    // A running agent keeps its box on screen however many steps the others add.
+    const visible = steps.filter((step, i) => i >= steps.length - visibleLimit || (step.agent && step.status === 'active'));
+    const overflow = steps.length - visible.length;
     if (overflow > 0) {
       log.appendChild(activityStepRow({ text: `${overflow} more step${overflow === 1 ? '' : 's'} done` }, 'done', '…'));
     }
-    const visible = steps.slice(-visibleLimit);
-    // Consecutive steps sharing the same subagent role collapse into one
-    // group instead of flat lines, so a delegated task reads as one entry
-    // the user can expand rather than interleaving with the main flow.
+    // Each subagent is one box holding its own steps, wherever they fall in
+    // the timeline: parallel agents interleave, so position cannot group them.
+    const boxed = new Set(visible.filter((step) => step.agent && step.id).map((step) => step.id));
     let index = 0;
     while (index < visible.length) {
-      const role = visible[index].role;
-      let end = index + 1;
-      if (role) while (end < visible.length && visible[end].role === role) end++;
-      const group = visible.slice(index, end);
-      const isLastGroup = end === visible.length;
-      if (role) {
-        log.appendChild(buildActivityGroup(role, group, isLastGroup, complete));
-      } else {
-        group.forEach((step, i) => {
-          const isLast = !complete && isLastGroup && i === group.length - 1 && step.status !== 'done' && step.status !== 'failed';
-          const status = step.status === 'failed' ? 'failed' : isLast ? 'active' : 'done';
-          log.appendChild(activityStepRow(step, status, status === 'active' ? null : status === 'failed' ? '!' : '✓'));
-        });
+      const first = visible[index];
+      if (boxed.has(first.agentId)) { index++; continue; }
+      if (boxed.has(first.id)) {
+        const own = steps.filter((step) => step.agentId === first.id);
+        log.appendChild(buildActivityGroup(first.role, [first, ...(complete ? own : own.slice(-5))], !complete && first.status === 'active'));
+        index++;
+        continue;
       }
+      // Steps without an agent id (older logs) group by consecutive role instead.
+      const role = first.role;
+      let end = index + 1;
+      // A new `agent` step starts a new group, so each delegation gets its own box.
+      if (role) while (end < visible.length && visible[end].role === role && !visible[end].agent) end++;
+      const group = visible.slice(index, end);
+      const live = !complete && end === visible.length;
+      if (role) log.appendChild(buildActivityGroup(role, group, live));
+      else group.forEach((step, i) => log.appendChild(activityStepRow(step, stepStatus(step, live && i === group.length - 1))));
       index = end;
     }
     return log;
   }
 
-  function buildActivityGroup(role, steps, isLastGroup, complete = false) {
+  function stepStatus(step, isLast) {
+    if (step.agent) return step.status || 'done';
+    return step.status === 'failed' ? 'failed' : isLast && step.status !== 'done' ? 'active' : 'done';
+  }
+
+  /** One subagent's work: its box is the header, its own steps nest underneath. */
+  function buildActivityGroup(role, steps, live) {
+    const head = steps[0].agent ? steps[0] : { text: roleLabel(role), at: steps[0].at, until: steps[steps.length - 1].until };
+    const own = steps[0].agent ? steps.slice(1) : steps;
     const details = document.createElement('details');
     details.className = 'activity-group';
-    details.open = isLastGroup;
+    details.open = steps[0].groupOpen ?? live;
+    details.addEventListener('toggle', () => { steps[0].groupOpen = details.open; });
     const summary = document.createElement('summary');
-    summary.textContent = roleLabel(role);
+    summary.appendChild(activityStepRow({ ...head, hint: head.input, input: '', output: '' }, stepStatus(head, live)));
     details.appendChild(summary);
-    steps.forEach((step, i) => {
-      const isLast = !complete && isLastGroup && i === steps.length - 1;
-      details.appendChild(activityStepRow(step, isLast ? 'active' : 'done', isLast ? null : '✓'));
-    });
+    own.forEach((step, i) => details.appendChild(activityStepRow(step, stepStatus(step, live && i === own.length - 1))));
+    if (head.output) details.appendChild(activityCode(head.status === 'failed' ? 'Error' : 'Report', head.output));
     return details;
   }
 
@@ -747,45 +946,69 @@
     return [icon, label];
   }
 
-  function activityStepRow(step, status, checkGlyph) {
+  /**
+   * One log entry: a status icon on the timeline rail and a box beside it.
+   * A step with tool input or output is a <details> box, so its arrow expands
+   * the details; a plain progress line is the same box without an arrow.
+   */
+  function activityStepRow(step, status, glyph = status === 'failed' ? '!' : step.note ? '›' : '✓') {
     const row = document.createElement('div');
-    row.className = `activity-step ${status}`;
+    row.className = `activity-step ${status}${step.note ? ' note' : ''}`;
     const icon = document.createElement('span');
-    if (checkGlyph) {
-      icon.className = 'activity-check';
-      icon.textContent = checkGlyph;
-    } else {
-      icon.className = 'activity-spinner';
-    }
+    icon.className = status === 'active' ? 'spark' : 'activity-check';
+    icon.textContent = status === 'active' ? sparkFrame() : glyph;
+    const expandable = Boolean(step.input || step.output);
+    const box = document.createElement(expandable ? 'details' : 'div');
+    box.className = 'activity-box';
+    const head = document.createElement(expandable ? 'summary' : 'div');
     const label = document.createElement('span');
     label.className = 'activity-label';
     label.textContent = step.text;
-    row.append(icon, label);
+    // Rows are rebuilt on every event; a wall-clock delay keeps the shimmer from restarting.
+    if (status === 'active') label.style.animationDelay = `-${Date.now() % 1800}ms`;
+    head.appendChild(label);
+    const hint = [step.hint ?? stepHint(step.input), step.summary || (step.tool && status === 'done' ? resultHint(step.output) : '')].filter(Boolean).join(' · ');
+    if (hint) {
+      const detail = document.createElement('span');
+      detail.className = 'activity-hint';
+      detail.textContent = hint;
+      head.appendChild(detail);
+    }
     // Timed like a timeline: finished steps show how long they took, the
     // active step ticks live (updated by the shared 1s interval below).
     if (step.at) {
       const time = document.createElement('span');
-      if (status === 'active') {
-        time.className = 'activity-time live';
-        time.dataset.start = String(step.at);
-        time.textContent = formatElapsed(Date.now() - step.at);
-      } else {
-        time.className = 'activity-time';
-        time.textContent = formatElapsed((step.until ?? Date.now()) - step.at);
-      }
-      row.appendChild(time);
+      time.className = 'activity-time';
+      if (status === 'active') time.dataset.start = String(step.at);
+      time.textContent = formatElapsed((status === 'active' ? Date.now() : step.until ?? Date.now()) - step.at);
+      head.appendChild(time);
     }
-    if (step.input || step.output) {
-      const details = document.createElement('details');
-      details.className = 'activity-detail';
-      const summary = document.createElement('summary');
-      summary.textContent = step.output ? (status === 'failed' ? 'Error' : 'Input & result') : 'Input';
-      details.appendChild(summary);
-      if (step.input) details.appendChild(activityCode('Input', step.input));
-      if (step.output) details.appendChild(activityCode(status === 'failed' ? 'Error' : 'Result', step.output));
-      row.appendChild(details);
+    box.appendChild(head);
+    if (expandable) {
+      box.open = Boolean(step.open);
+      box.addEventListener('toggle', () => { step.open = box.open; });
+      if (step.tool) box.appendChild(activityCode('Tool', step.tool));
+      if (step.input) box.appendChild(activityCode('Input', step.input));
+      if (step.output) box.appendChild(activityCode(status === 'failed' ? 'Error' : 'Result', step.output));
     }
+    row.append(icon, box);
     return row;
+  }
+
+  /** The one argument worth showing on a collapsed tool box, such as its path or command. */
+  function stepHint(input) {
+    try {
+      const args = JSON.parse(input);
+      const value = args.path ?? args.file_path ?? args.command ?? args.query ?? args.url ?? args.pattern;
+      return typeof value === 'string' ? value : '';
+    } catch { return ''; }
+  }
+
+  /** The outcome worth showing on a collapsed tool box: its one result line, or how many lines came back. */
+  function resultHint(output) {
+    const lines = String(output || '').replace(/^ACTION [^\n]*\n(?:RESULT\n)?/, '').split('\n').filter((line) => line.trim());
+    if (!lines.length || /^[[{]/.test(lines[0].trim())) return '';
+    return lines.length > 1 ? `${lines.length} lines` : lines[0].length > 80 ? `${lines[0].slice(0, 79)}…` : lines[0].trim();
   }
 
   function activityCode(title, value) {
@@ -805,10 +1028,22 @@
   }
 
   setInterval(() => {
-    for (const el of document.querySelectorAll('.activity-time.live')) {
+    for (const el of document.querySelectorAll('[data-start]')) {
       el.textContent = formatElapsed(Date.now() - Number(el.dataset.start));
     }
   }, 1000);
+
+  // The working indicator is a spark that blooms and folds back, glyph by glyph.
+  // Frames come from the wall clock so a rebuilt row continues instead of restarting.
+  // The working icon is the Vectra "V"; CSS pulses it, so every frame is the same glyph.
+  const SPARK_FRAMES = 'V';
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function sparkFrame() {
+    return reducedMotion.matches ? 'V' : SPARK_FRAMES[Math.floor(Date.now() / 130) % SPARK_FRAMES.length];
+  }
+  setInterval(() => {
+    if (state.busy) for (const el of document.querySelectorAll('.spark')) el.textContent = sparkFrame();
+  }, 130);
 
   function renderAttachments() {
     els.attachments.replaceChildren();
@@ -891,6 +1126,32 @@
     els.send.disabled = !state.workspaceTrusted;
     els.send.textContent = editingMessageId ? 'Resend' : 'Send';
     els.stop.classList.toggle('hidden', !state.busy);
+    renderSuggestions();
+  }
+
+  /**
+   * Typing suggestions happen in the editor, not in this panel, so their state is
+   * shown here at the top: the Vectra logo animates while a suggestion is being
+   * written, and a small label says whether suggestions are on.
+   */
+  function renderSuggestionState(state, detail) {
+    const labels = { ready: 'Suggestions on', working: 'Suggesting…', blocked: 'Suggestions off', empty: 'No suggestion', failed: 'Suggestion failed' };
+    els.suggestionChip.textContent = labels[state] || '';
+    els.suggestionChip.title = detail || '';
+    els.suggestionChip.className = `suggestion-chip ${state}`;
+    els.suggestionChip.classList.toggle('hidden', !labels[state]);
+    document.querySelector('.brand-icon').classList.toggle('suggesting', state === 'working');
+  }
+
+  /** Follow-up prompts suggested by the extension. Clicking one fills the box; the user still presses Send. */
+  function renderSuggestions() {
+    const items = state.busy || els.prompt.value.trim() ? [] : (state.suggestions || []);
+    els.suggestions.replaceChildren(...items.map((text) => button(text, 'suggestion', () => {
+      els.prompt.value = text;
+      els.prompt.focus();
+      renderSuggestions();
+    })));
+    els.suggestions.classList.toggle('hidden', !items.length);
   }
 
   function renderSettings() {
@@ -1015,14 +1276,14 @@
     let lastIndex = 0;
     let match;
     while ((match = tokenRe.exec(text))) {
-      if (match.index > lastIndex) el.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+      if (match.index > lastIndex) el.append(...fileLinks(text.slice(lastIndex, match.index)));
       const token = match[0];
       if (token === '\n') {
         el.appendChild(document.createElement('br'));
       } else if (token[0] === '`') {
         const code = document.createElement('code');
         code.className = 'md-inline-code';
-        code.textContent = token.slice(1, -1);
+        code.append(...fileLinks(token.slice(1, -1)));
         el.appendChild(code);
       } else if (token[0] === '[') {
         const linkMatch = token.match(/^\[([^\]]+)\]\((\S+)\)$/);
@@ -1039,7 +1300,13 @@
       }
       lastIndex = tokenRe.lastIndex;
     }
-    if (lastIndex < text.length) el.appendChild(document.createTextNode(text.slice(lastIndex)));
+    if (lastIndex < text.length) el.append(...fileLinks(text.slice(lastIndex)));
+  }
+
+  /** Text with its file and line mentions turned into links (fileLinks.js) that open that place in the editor. */
+  function fileLinks(text) {
+    if (!window.VectraFileLinks) return [document.createTextNode(text)];
+    return window.VectraFileLinks.linkify(text, (reference) => vscode.postMessage({ type: 'openFile', value: reference.path, line: reference.line, endLine: reference.endLine }));
   }
 
   function buildLink(label, url) {
@@ -1132,11 +1399,12 @@
 
   function cleanActivity(value) {
     const text = String(value || '').trim();
-    if (!text || /agent step/i.test(text)) return "Snoopy-snoopin' at errythin'…";
+    if (!text || /agent step/i.test(text)) return 'Working…';
     return text.length > 180 ? `${text.slice(0, 177)}…` : text;
   }
 
   renderModes();
   updatePlaceholder();
   vscode.postMessage({ type: 'ready' });
+  vscode.postMessage({ type: 'modeChanged', mode });
 })();

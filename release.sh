@@ -14,8 +14,8 @@
 # the next patch number instead.
 set -euo pipefail
 
-VERSION="1.2.13"
-MESSAGE="fix: make local-model web search reliable"
+VERSION="1.2.14"
+MESSAGE="feat: parallel agents, in-file review, and a clearer work log"
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 EXT="$ROOT/apps/vscode-extension"

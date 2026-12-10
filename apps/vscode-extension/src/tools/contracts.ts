@@ -1,4 +1,4 @@
-// Shared contracts for tool definitions and execution.
+// Beginner guide: Shared contracts for tool definitions and execution.
 import type { z } from 'zod';
 
 export type VectraToolRisk = 'read' | 'write' | 'execute' | 'network' | 'coordination';

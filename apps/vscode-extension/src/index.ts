@@ -1,4 +1,4 @@
-// Internal public surface for the extension's reusable agent harness.
+// Beginner guide: Internal public surface for the extension's reusable agent harness.
 export * from './agent/AgentSession';
 export * from './agent/DeepAgentRuntime';
 export * from './agent/ModelTextStream';

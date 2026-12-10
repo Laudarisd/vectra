@@ -1,4 +1,4 @@
-// Beginner guide: Checks that a pp ro va l u i.t es t behavior stays correct as the project changes.
+// Beginner guide: Checks that approval ui behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

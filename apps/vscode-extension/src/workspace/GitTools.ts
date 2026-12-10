@@ -1,8 +1,7 @@
-// Beginner guide: Handles g it to ol s responsibilities for Vectra.
+// Beginner guide: Read-only git status and diff for the agent.
 import { execFile } from 'node:child_process';
-import * as vscode from 'vscode';
 import { promisify } from 'node:util';
-import { validateAgentRelativePath } from '../utils/path';
+import { toolWorkspaceFolders, validateAgentRelativePath } from '../utils/path';
 
 const execFileAsync = promisify(execFile);
 const MAX_OUTPUT = 60_000;
@@ -31,7 +30,7 @@ export class GitTools {
   }
 
   private workspaceRoot(): string {
-    const folder = vscode.workspace.workspaceFolders?.[0];
+    const folder = toolWorkspaceFolders()?.[0];
     if (!folder) throw new Error('Open a workspace folder first.');
     return folder.uri.fsPath;
   }

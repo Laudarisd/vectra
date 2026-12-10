@@ -1,4 +1,4 @@
-// Beginner guide: Handles h ar dw ar e responsibilities for Vectra.
+// Beginner guide: Handles hardware responsibilities for Vectra.
 import * as os from 'node:os';
 import { detectGpus, DetectedGpu } from './gpu';
 import { detectCpuTopology } from './cpuTopology';

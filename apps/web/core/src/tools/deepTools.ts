@@ -1,4 +1,4 @@
-// Beginner guide: Handles d ee pt oo ls responsibilities for Vectra.
+// Beginner guide: Handles deep tools responsibilities for Vectra.
 import { VectraDeepTool, VectraHostToolExecutor, VectraToolDefinition } from './contracts';
 import { z } from 'zod';
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.14
+
+- **Parallel agents.** Larger tasks are split across subagents that run at the same time. Vectra also splits whole-project reviews, security reviews and analyses by folder on its own. Each agent has its own box in the work log and the new Agent map.
+- **Isolated agent work.** A subagent that writes files works in its own git worktree, and its changes come back as normal review proposals.
+- **Review inside the file.** Each edit shows old lines against new at its place in the file, with a tick to accept and a cross to reject that change.
+- **Simpler approvals.** Vectra asks only before creating, editing or deleting files, changing folders, and running commands. A plan is optional, and a plain change request in Ask mode is carried out instead of refused.
+- **Clearer work log.** Model calls with token counts, what each tool returned, the agent's own notes, and a summary of what was read, searched, changed and run.
+- **Self-checking.** Agents validate their results, and a run that changes files gets a final check before it answers.
+- **Reliable live answers.** Weather comes straight from a forecast service, unrelated search results are filtered out, and page text is read from the top results.
+- **Local models.** Automatic llama.cpp install works again after llama.cpp changed its release layout, local runs use less memory and heat, and a model with a small context window no longer fails its first call.
+- **Ask is the default mode**, and "Ask me" remains the default permission.
+- **Connections.** The first button is ChatGPT sign-in; Claude and Gemini are under API Key. "Deep Agents" is now "Vectra Agent".
+- A status strip under the composer shows the run timer, running agents, and the open file.
+
 ## 1.2.13
 
 - Made unmistakably live questions such as weather, current prices, exchange rates, and breaking news run an initial host-side web search instead of depending on small local models to select the tool.

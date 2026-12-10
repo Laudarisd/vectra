@@ -40,6 +40,8 @@
         <button id="send" class="send" title="Send">↑</button>
         <input id="fileInput" type="file" multiple hidden />
       </div>
+      <!-- Status strip: run timer and how many subagents are working; the button opens the agent map. -->
+      <div class="status-bar"><span id="runTimer" class="status-chip" title="Time spent on this request" hidden></span><button id="agentsButton" class="status-chip" title="Show the agent map" aria-haspopup="dialog"><span class="agent-dot"></span><span id="agentsCount">0 agents</span></button></div>
     </section>
   </main>
 
@@ -138,6 +140,14 @@
   </form>
 </dialog>
 
+<dialog id="agentDialog" class="agent-dialog">
+  <form method="dialog" class="settings-card">
+    <div class="settings-title"><div><strong>Agent map</strong><div id="agentSummary" class="settings-subtitle"></div></div><button value="cancel" class="icon-close" aria-label="Close">×</button></div>
+    <div id="agentMap" class="agent-map"></div>
+  </form>
+</dialog>
+
+<script src="/js/editor-suggestions.js"></script>
 <script src="/js/app.js"></script>
 </body>
 </html>

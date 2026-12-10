@@ -1,4 +1,4 @@
-// Beginner guide: Handles t od om an ag er responsibilities for Vectra.
+// Beginner guide: Handles todo manager responsibilities for Vectra.
 import { TodoState } from '../agent/AgentSession';
 import { TodoItem } from '../types';
 

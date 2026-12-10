@@ -1,4 +1,4 @@
-// Structured extraction tools for uploaded documents.
+// Beginner guide: Structured extraction tools for uploaded documents.
 import { z } from 'zod';
 import { formatDocumentTable } from '../../documents';
 import { VectraDeepTool, VectraToolDefinition } from '../contracts';

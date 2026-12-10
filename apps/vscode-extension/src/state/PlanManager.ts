@@ -1,4 +1,4 @@
-// Beginner guide: Handles p la nm an ag er responsibilities for Vectra.
+// Beginner guide: Handles plan manager responsibilities for Vectra.
 import { PlanState } from '../agent/AgentSession';
 import { Plan } from '../types';
 

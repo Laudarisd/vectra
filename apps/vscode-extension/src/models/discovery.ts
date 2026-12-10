@@ -1,4 +1,4 @@
-// Host-neutral local model discovery.
+// Beginner guide: Host-neutral local model discovery.
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';

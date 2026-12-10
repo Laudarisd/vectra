@@ -1,3 +1,4 @@
+// Beginner guide: Signs the user in to ChatGPT in the browser and keeps that session fresh.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer, Server } from 'node:http';
 import * as vscode from 'vscode';

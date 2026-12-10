@@ -1,4 +1,4 @@
-// Attachment tools exposed to the agent harness.
+// Beginner guide: Attachment tools exposed to the agent harness.
 import { VectraDeepTool, VectraToolDefinition } from './contracts';
 import { z } from 'zod';
 import { VectraAttachmentRecord } from '../documents';

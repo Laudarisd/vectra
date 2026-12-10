@@ -1,4 +1,4 @@
-// Beginner guide: Handles e xt en si on to ol ca ta lo g responsibilities for Vectra.
+// Beginner guide: Lists the tools the extension offers the model, with their argument schemas.
 import { AgentAction } from '../types';
 import {
   EXTENSION_TOOL_DEFINITIONS,

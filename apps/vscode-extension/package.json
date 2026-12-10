@@ -2,7 +2,7 @@
   "name": "vectra-ai",
   "displayName": "Vectra AI",
   "description": "A fast AI coding agent for VS Code with local CPU/GPU and cloud model support. Understand your repo, review edits, and run approved commands.",
-  "version": "1.2.13",
+  "version": "1.2.14",
   "publisher": "laudarisd",
   "license": "SEE LICENSE IN LICENSE.txt",
   "engines": {
@@ -39,6 +39,36 @@
   "main": "./dist/extension.js",
   "contributes": {
     "commands": [
+      {
+        "command": "vectra.suggestionStatus",
+        "title": "Vectra typing suggestions are on",
+        "category": "Vectra",
+        "icon": "media/VectraLogo.png"
+      },
+      {
+        "command": "vectra.suggestionWorking",
+        "title": "Vectra is suggesting…",
+        "category": "Vectra",
+        "icon": "$(loading~spin)"
+      },
+      {
+        "command": "vectra.suggestionBlocked",
+        "title": "Vectra typing suggestions are not available",
+        "category": "Vectra",
+        "icon": "$(circle-slash)"
+      },
+      {
+        "command": "vectra.acceptChange",
+        "title": "Accept Change",
+        "category": "Vectra",
+        "icon": "$(check)"
+      },
+      {
+        "command": "vectra.rejectChange",
+        "title": "Reject Change",
+        "category": "Vectra",
+        "icon": "$(close)"
+      },
       {
         "command": "vectra.open",
         "title": "Open Vectra",
@@ -146,6 +176,53 @@
           "group": "navigation@50"
         }
       ],
+      "editor/title": [
+        {
+          "command": "vectra.suggestionStatus",
+          "when": "vectra.suggestions == ready",
+          "group": "navigation@90"
+        },
+        {
+          "command": "vectra.suggestionWorking",
+          "when": "vectra.suggestions == working",
+          "group": "navigation@90"
+        },
+        {
+          "command": "vectra.suggestionBlocked",
+          "when": "vectra.suggestions == blocked",
+          "group": "navigation@90"
+        }
+      ],
+      "comments/commentThread/title": [
+        {
+          "command": "vectra.acceptChange",
+          "when": "commentController == vectra.review",
+          "group": "navigation@1"
+        },
+        {
+          "command": "vectra.rejectChange",
+          "when": "commentController == vectra.review",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "vectra.suggestionWorking",
+          "when": "false"
+        },
+        {
+          "command": "vectra.suggestionBlocked",
+          "when": "false"
+        },
+        {
+          "command": "vectra.acceptChange",
+          "when": "false"
+        },
+        {
+          "command": "vectra.rejectChange",
+          "when": "false"
+        }
+      ],
       "view/title": [
         {
           "command": "vectra.openSettings",
@@ -164,7 +241,7 @@
             "full"
           ],
           "enumDescriptions": [
-            "Pause for approval before plans, file changes, commands, and direct workspace path operations.",
+            "Ask before creating, editing or deleting files, changing folders, and running commands. Reading, searching and answering never ask.",
             "Automatically approve supported agent actions for this workspace, including terminal commands that may affect files outside it. Workspace trust is still required."
           ],
           "default": "ask",
@@ -279,15 +356,15 @@
         "vectra.agentHarness": {
           "type": "string",
           "enum": [
-            "deepagents",
-            "vectra"
+            "agent",
+            "compact"
           ],
           "enumDescriptions": [
-            "Use the LangChain Deep Agents harness with Vectra tools and safety policies.",
-            "Use Vectra's compact legacy JSON tool loop."
+            "Vectra Agent: planning, parallel subagents, and scratch space, with Vectra tools and safety policies.",
+            "Compact loop: Vectra's small JSON tool loop, kept as a compatibility fallback."
           ],
-          "default": "deepagents",
-          "description": "Agent orchestration harness. The Vectra loop remains available as a compatibility fallback."
+          "default": "agent",
+          "description": "How Vectra runs agent tasks. Vectra Agent is recommended; it falls back to the compact loop on its own when a model cannot drive it."
         },
         "vectra.maxAgentSteps": {
           "type": "number",
@@ -308,7 +385,7 @@
           "default": 120,
           "minimum": 0,
           "maximum": 1000,
-          "description": "Deep Agents only: hard ceiling on internal graph steps for one request. The safe default is 120. Set 0 only when you explicitly want an unlimited run that continues until completion or cancellation."
+          "description": "Vectra Agent only: hard ceiling on internal graph steps for one request. The safe default is 120. Set 0 only when you explicitly want an unlimited run that continues until completion or cancellation."
         },
         "vectra.maxSubagentSteps": {
           "type": "number",
@@ -322,7 +399,37 @@
           "default": 2,
           "minimum": 1,
           "maximum": 8,
-          "description": "Maximum number of tool calls from Deep Agents role subagents (planner, researcher, coder, tester, reviewer, security, documentation) that may run at once. Throttles load on the single local model process; it does not enable true parallel inference."
+          "description": "Maximum number of tool calls from Vectra Agent role subagents (planner, researcher, coder, tester, reviewer, security, documentation) that may run at once. Throttles load on the single local model process; it does not enable true parallel inference."
+        },
+        "vectra.inlineSuggestions": {
+          "type": "boolean",
+          "default": true,
+          "description": "While Vectra is in Agent mode, suggest code or text as grey ghost text when you pause typing; press Tab to accept. The text around the cursor is sent to the selected model, so with a cloud model this uses your API allowance."
+        },
+        "vectra.inlineSuggestionModel": {
+          "type": "string",
+          "default": "",
+          "description": "Model used for typing suggestions. Leave empty for automatic: the fastest Claude model when Anthropic is connected, otherwise the model selected for chat."
+        },
+        "vectra.inlineReview": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show each pending edit inside its own file, old lines against new, with a tick to accept and a cross to reject that change. New files and deletions are reviewed in the chat panel."
+        },
+        "vectra.validateWork": {
+          "type": "boolean",
+          "default": true,
+          "description": "After a run that created or changed files, have Vectra re-read its work against your request and fix what is wrong before it answers. Costs one extra model pass."
+        },
+        "vectra.autoDelegate": {
+          "type": "boolean",
+          "default": true,
+          "description": "Let Vectra split a whole-project review, security review, or analysis across parallel read-only subagents, one per main folder, without waiting for the model to decide to delegate."
+        },
+        "vectra.agentWorktrees": {
+          "type": "boolean",
+          "default": true,
+          "description": "Give each subagent that writes files its own git worktree. The agent works there in isolation, and its changes come back as review proposals when it finishes. Needs a single-folder workspace inside a git repository; otherwise subagents share the workspace."
         },
         "vectra.maxFileBytes": {
           "type": "number",
@@ -364,6 +471,13 @@
           "minimum": 30,
           "maximum": 7200,
           "description": "How long Vectra waits for a large local model to load before treating startup as stalled."
+        },
+        "vectra.llamaCppIdleUnloadMinutes": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 240,
+          "description": "Unload the local model after this many minutes without a request, freeing RAM/VRAM and letting the laptop cool. It reloads on the next prompt. 0 (default) keeps it loaded."
         },
         "vectra.llamaCppGpuLayers": {
           "type": "string",

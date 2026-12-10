@@ -1,4 +1,4 @@
-// Owns agent session state, approvals, plans, todos, and runtime events.
+// Beginner guide: Owns agent session state, approvals, plans, todos, and runtime events.
 // Shared state and lifecycle primitives for every Vectra agent session.
 export type AgentMessageRole = 'user' | 'assistant' | 'system' | 'tool';
 

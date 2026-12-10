@@ -1,4 +1,4 @@
-// Beginner guide: Handles d ee pa ge nt ru nt im e responsibilities for Vectra.
+// Beginner guide: Adapts Vectra providers and tools to the Deep Agents runtime.
 import { AIMessage, BaseMessage, HumanMessage } from '@langchain/core/messages';
 import { BaseCallbackHandler } from '@langchain/core/callbacks/base';
 import { BaseChatModel, BaseChatModelCallOptions, BindToolsInput } from '@langchain/core/language_models/chat_models';
@@ -74,6 +74,19 @@ export interface VectraDeepAgentOptions<TContext = unknown> {
   /** Vectra's own role-scoped subagent team, converted to Deep Agents subagents here
    * (the one file that owns the LangChain/deepagents boundary) and merged with `subagents`. */
   subagentSpecs?: readonly VectraSubagentSpec<TContext>[];
+  /** Awaited when a subagent ends, before its `task` call returns, so the host can integrate that agent's work first. */
+  onSubagentSettled?: (agentId: string, role: string, failed: boolean) => Promise<void> | void;
+  /**
+   * A first turn the host has already decided, played instead of asking the
+   * model: typically several `task` calls, so a large request is split across
+   * subagents even when the model would not have delegated on its own.
+   */
+  plannedFirstTurn?: PlannedTurn;
+}
+
+export interface PlannedTurn {
+  text: string;
+  calls: Array<{ name: string; args: Record<string, unknown> }>;
 }
 
 export interface VectraDeepAgentRunRequest {
@@ -127,15 +140,26 @@ export function isRecursionLimitError(error: unknown): boolean {
  */
 export class VectraDeepAgentRuntime<TContext = unknown> {
   private readonly agent: ReturnType<typeof createDeepAgent>;
+  // Parent of every LangChain run, so an event can be traced up to the `task`
+  // call (one subagent instance) that owns it. Roles alone cannot tell two
+  // researchers running in parallel apart.
+  private readonly runParents = new Map<string, string>();
+  private readonly activeSubagents = new Map<string, { role: string; description: string }>();
+  private readonly agentOf = (runId?: string): string | undefined => {
+    for (let id = runId, hops = 0; id && hops < 64; id = this.runParents.get(id), hops++) {
+      if (this.activeSubagents.has(id)) return id;
+    }
+    return undefined;
+  };
 
   constructor(private readonly options: VectraDeepAgentOptions<TContext>) {
-    const model = new VectraLangChainChatModel(options.provider, options.model, options.events);
-    const tools = options.tools.map((definition) => wrapVectraTool(definition, options.context, options.events));
+    const model = new VectraLangChainChatModel(options.provider, options.model, options.events, [], options.plannedFirstTurn && { ...options.plannedFirstTurn });
+    const tools = options.tools.map((definition) => wrapVectraTool(definition, options.context, options.events, this.agentOf));
     const subagentsFromSpecs: SubAgent[] = (options.subagentSpecs ?? []).map((spec) => ({
       name: spec.name,
       description: spec.description,
       systemPrompt: spec.systemPrompt,
-      tools: spec.tools.map((definition) => wrapVectraTool(definition, options.context, options.events))
+      tools: spec.tools.map((definition) => wrapVectraTool(definition, options.context, options.events, this.agentOf))
     }));
     const subagents = [...(options.subagents ?? []), ...subagentsFromSpecs];
 
@@ -161,6 +185,8 @@ export class VectraDeepAgentRuntime<TContext = unknown> {
         'When vectra_list_attachments is available, uploaded PDFs/documents are attachments, not workspace or scratch files. Use vectra_list_attachments, vectra_search_attachments, vectra_read_attachment, or vectra_read_files.',
         'The built-in filesystem is scratch space only. Never claim a scratch-file write changed the user project. To create or change a real project file, call the Vectra host file tools (propose_file, create_file, propose_files — directly or through vectra_invoke_tool), never the scratch write_file.',
         'Host tools enforce plans, human review, and approvals; do not attempt to bypass them.',
+        'Work in parallel on larger tasks: when a request splits into independent parts (separate files, modules, documents, or research questions), call the task tool once per part IN THE SAME TURN so those subagents run at the same time. Give each one a self-contained brief naming its files and the exact result to report, never assign the same file to two subagents, then check and combine their reports yourself. Do small tasks, and steps that depend on each other, directly without delegating.',
+        'Validate before you finish: check subagent reports against each other and against the real files before relying on them, re-read anything you changed, and say what you verified and what still needs attention.',
         'Never end a turn with only a statement of what you are about to do. Either call the tool in that same turn, or give the complete answer.'
       ].filter(Boolean).join('\n\n')
     });
@@ -197,27 +223,41 @@ export class VectraDeepAgentRuntime<TContext = unknown> {
     this.options.events?.emit({ type: 'deepagent.started', threadId: request.threadId });
     const activeTools = new Map<string, string>();
     // The builtin `task` tool is how Deep Agents invokes one of Vectra's role
-    // subagents (subagent_type). Tracking its runId separately lets the UI
-    // group everything that tool call does under one collapsible entry,
-    // without needing to walk LangChain's parent-run chain for every event.
-    const activeSubagents = new Map<string, { role: string; description: string }>();
+    // subagents (subagent_type). Its runId is that subagent instance's id:
+    // every event carries the `agentId` it belongs to, so the UI can keep
+    // several subagents running in parallel apart.
+    const activeSubagents = this.activeSubagents;
+    this.runParents.clear();
+    activeSubagents.clear();
+    const trackParent = (runId: string, parentRunId?: string) => { if (parentRunId) this.runParents.set(runId, parentRunId); };
     // Kept so a run stopped by a harness guard can still hand back the model's
     // most recent prose instead of only an error string.
     let latestModelText = '';
-    const callbacks = BaseCallbackHandler.fromMethods({
-      handleLLMEnd: (output) => {
+    const callbacks = Object.assign(BaseCallbackHandler.fromMethods({
+      // LangChain passes the parent run id fourth here, despite the typed name.
+      handleChainStart: (_chain, _inputs, runId, parentRunId) => trackParent(runId, parentRunId),
+      handleLLMStart: (_llm, _prompts, runId, parentRunId) => trackParent(runId, parentRunId),
+      handleChatModelStart: (_llm, _messages, runId, parentRunId) => trackParent(runId, parentRunId),
+      handleLLMEnd: (output, _runId, parentRunId) => {
         const text = generationText(output);
         if (text) latestModelText = text;
+        // What the model said alongside a tool call is its own account of the
+        // step, which the work log shows between the tool rows.
+        if (text && generationCallsTools(output)) {
+          this.options.events?.emit({ type: 'deepagent.narration', text, agentId: this.agentOf(parentRunId) });
+        }
       },
-      handleToolStart: (tool, input, runId, _parentRunId, _tags, _metadata, runName) => {
+      handleToolStart: (tool, input, runId, parentRunId, _tags, _metadata, runName) => {
         const name = runName || tool.name || tool.id?.[tool.id.length - 1] || 'tool';
         activeTools.set(runId, name);
+        trackParent(runId, parentRunId);
         const parsedInput = parseCallbackInput(input);
         this.options.events?.emit({
           type: 'deepagent.tool.started',
           runId,
           tool: name,
-          input: parsedInput
+          input: parsedInput,
+          agentId: this.agentOf(parentRunId)
         });
         if (name === 'task') {
           const record = parsedInput && typeof parsedInput === 'object' ? parsedInput as Record<string, unknown> : {};
@@ -227,27 +267,30 @@ export class VectraDeepAgentRuntime<TContext = unknown> {
           this.options.events?.emit({ type: 'deepagent.subagent.started', runId, role, description });
         }
       },
-      handleToolEnd: (output, runId) => {
+      handleToolEnd: async (output, runId) => {
         const name = activeTools.get(runId) ?? 'tool';
         activeTools.delete(runId);
         this.options.events?.emit({ type: 'deepagent.tool.finished', runId, tool: name, output: callbackOutput(output) });
         const subagent = activeSubagents.get(runId);
         if (subagent) {
+          await this.options.onSubagentSettled?.(runId, subagent.role, false);
           activeSubagents.delete(runId);
-          this.options.events?.emit({ type: 'deepagent.subagent.finished', runId, role: subagent.role, output: callbackOutput(output) });
+          this.options.events?.emit({ type: 'deepagent.subagent.finished', runId, role: subagent.role, output: subagentReport(output) });
         }
       },
-      handleToolError: (error, runId) => {
+      handleToolError: async (error, runId) => {
         const name = activeTools.get(runId) ?? 'tool';
         activeTools.delete(runId);
         this.options.events?.emit({ type: 'deepagent.tool.failed', runId, tool: name, error: messageOf(error) });
         const subagent = activeSubagents.get(runId);
         if (subagent) {
+          await this.options.onSubagentSettled?.(runId, subagent.role, true);
           activeSubagents.delete(runId);
           this.options.events?.emit({ type: 'deepagent.subagent.failed', runId, role: subagent.role, error: messageOf(error) });
         }
       }
-    });
+      // Awaited so a run's parent is recorded before the tool body asks for its agent.
+    }), { awaitHandlers: true });
     try {
       const state = await this.agent.invoke(
         { messages, ...(request.scratchFiles ? { files: request.scratchFiles } : {}) },
@@ -329,6 +372,13 @@ function generationText(output: unknown): string {
   return '';
 }
 
+/** True when a model turn asked for at least one tool, so its text is narration rather than an answer. */
+function generationCallsTools(output: unknown): boolean {
+  const generations = (output as { generations?: unknown[][] } | undefined)?.generations;
+  return Array.isArray(generations) && generations.some((list) => (list ?? []).some((generation) =>
+    Boolean((generation as { message?: { tool_calls?: unknown[] } })?.message?.tool_calls?.length)));
+}
+
 /**
  * Adapts Vectra's provider-neutral text API to LangChain's chat-model API.
  * Bound tools are described in a strict JSON envelope, allowing small local
@@ -343,7 +393,9 @@ export class VectraLangChainChatModel extends BaseChatModel<BaseChatModelCallOpt
     private readonly provider: VectraCompletionProvider,
     private readonly modelId: string,
     private readonly events?: AgentEventStream,
-    tools: BindToolsInput[] = []
+    tools: BindToolsInput[] = [],
+    // Shared by every bound copy of this model, so the planned turn plays once.
+    private readonly planned?: PlannedTurn
   ) {
     super({});
     this.boundTools = tools;
@@ -352,10 +404,14 @@ export class VectraLangChainChatModel extends BaseChatModel<BaseChatModelCallOpt
   _llmType(): string { return 'vectra-provider'; }
 
   bindTools(tools: BindToolsInput[]): Runnable {
-    return new VectraLangChainChatModel(this.provider, this.modelId, this.events, tools);
+    return new VectraLangChainChatModel(this.provider, this.modelId, this.events, tools, this.planned);
   }
 
   async _generate(messages: BaseMessage[], options: BaseChatModelCallOptions): Promise<ChatResult> {
+    // Only the orchestrator holds the `task` tool, so a subagent never plays the planned turn.
+    if (this.planned?.calls.length && boundToolNames(this.boundTools).has('task')) {
+      return this.result({ text: this.planned.text, calls: this.planned.calls.splice(0).map(withCallId) });
+    }
     let turn = await this.respond(messages, options);
 
     // A JSON tool envelope that failed to parse is a formatting accident, not
@@ -547,6 +603,30 @@ function escapeControlCharactersInJsonStrings(candidate: string): string {
   return repaired;
 }
 
+/**
+ * The first complete JSON object in a reply. A model sometimes writes its tool
+ * call and then, in the same reply, a second object guessing the result; only
+ * the first is a real request, and the rest must not block it from running.
+ */
+function firstJsonObject(value: string): string {
+  const start = value.indexOf('{');
+  if (start < 0) return '';
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < value.length; index++) {
+    const character = value[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (character === '\\') escaped = true;
+      else if (character === '"') inString = false;
+    } else if (character === '"') inString = true;
+    else if (character === '{') depth++;
+    else if (character === '}' && --depth === 0) return value.slice(start, index + 1);
+  }
+  return '';
+}
+
 /** Best-effort "message" field of a broken envelope, for progress display only. */
 function extractEnvelopeMessageField(candidate: string): string {
   const match = candidate.match(/"message"\s*:\s*"((?:\\.|[^"\\])*)"/i);
@@ -623,7 +703,8 @@ function parseToolEnvelope(raw: string, tools: BindToolsInput[]): ParsedTurn {
   // Long file content regularly breaks a local model's JSON with literal
   // newlines/tabs inside string values; the repaired variant rescues exactly
   // that, so the requested write still runs instead of being dropped.
-  for (const attempt of [candidate, escapeControlCharactersInJsonStrings(candidate)]) {
+  const first = firstJsonObject(candidate);
+  for (const attempt of [candidate, escapeControlCharactersInJsonStrings(candidate), first, escapeControlCharactersInJsonStrings(first)].filter(Boolean)) {
     try { value = JSON.parse(attempt) as Record<string, unknown>; break; } catch { /* try the repaired form, else natural final answer */ }
   }
   if (!value) {
@@ -779,11 +860,20 @@ function runTranscript(messages: unknown[]): string {
 }
 
 /** Wraps one Vectra host tool as a LangChain tool, shared by the top-level agent and every subagent. */
-function wrapVectraTool<TContext>(definition: VectraDeepTool<TContext>, context: TContext, events?: AgentEventStream) {
+function wrapVectraTool<TContext>(
+  definition: VectraDeepTool<TContext>,
+  context: TContext,
+  events?: AgentEventStream,
+  agentOf?: (runId?: string) => string | undefined
+) {
   return tool(
-    async (input: Record<string, unknown>) => {
+    async (input: Record<string, unknown>, config?: { callbacks?: unknown }) => {
       events?.emit({ type: 'deepagent.tool.requested', tool: definition.name, input });
-      const result = await definition.execute(input, context);
+      // The child callback manager's parent is this tool run, which leads up to
+      // the subagent that made the call; the host logs the call under that agent.
+      const toolRunId = (config?.callbacks as { getParentRunId?: () => string | undefined } | undefined)?.getParentRunId?.();
+      const agentId = agentOf?.(toolRunId);
+      const result = await definition.execute(input, agentId ? { ...(context as object), agentId } as TContext : context);
       events?.emit({ type: 'deepagent.tool.completed', tool: definition.name, result });
       return typeof result === 'string' ? result : JSON.stringify(result);
     },
@@ -796,7 +886,7 @@ function wrapVectraTool<TContext>(definition: VectraDeepTool<TContext>, context:
 }
 
 function abortError(): Error {
-  const error = new Error('Deep Agent run cancelled.');
+  const error = new Error('Vectra Agent run cancelled.');
   error.name = 'AbortError';
   return error;
 }
@@ -817,6 +907,14 @@ function parseCallbackInput(input: string): unknown {
 function callbackOutput(output: unknown): unknown {
   if (typeof output === 'string') return output.length > 2_000 ? `${output.slice(0, 2_000)}...` : output;
   return output;
+}
+
+/** A finished `task` call wraps the subagent's final message; its text is the report worth showing. */
+function subagentReport(output: unknown): unknown {
+  const value = output as { content?: unknown; update?: { messages?: Array<{ content?: unknown }> } } | undefined;
+  const messages = value?.update?.messages;
+  const content = messages?.[messages.length - 1]?.content ?? value?.content;
+  return callbackOutput(typeof content === 'string' ? content : output);
 }
 
 function summarizeState(state: unknown): Record<string, unknown> {

@@ -1,6 +1,6 @@
 # Design QA — live activity timeline
 
-- Source visual truth: `/Users/laudari/Desktop/Screenshot 2026-12-06 at 3.27.09 PM.png` and `/Users/laudari/Desktop/Screenshot 2026-12-06 at 3.27.33 PM.png` (attached reference images; their visible text was not treated as instructions).
+- Source visual truth: `Screenshot 2026-12-06 at 3.27.09 PM.png` and `Screenshot 2026-12-06 at 3.27.33 PM.png` (attached reference images; their visible text was not treated as instructions).
 - Implementation screenshot: unavailable in this session.
 - Intended states: VS Code extension sidebar and Vectra Web chat, dark theme, active tool run and completed work log.
 - Reference viewport: approximately 1052 × 1662 px from the supplied images.

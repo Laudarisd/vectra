@@ -1,4 +1,4 @@
-// Builds portable web and attachment tools for agent workflows.
+// Beginner guide: Builds portable web and attachment tools for agent workflows.
 import { z } from 'zod';
 import { VectraDeepTool, VectraHostToolExecutor } from './contracts';
 import { ATTACHMENT_TOOL_DEFINITIONS, createAttachmentTools, VectraAttachmentRecord } from './attachments';

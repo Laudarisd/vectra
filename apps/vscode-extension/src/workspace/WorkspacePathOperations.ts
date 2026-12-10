@@ -1,4 +1,4 @@
-// Beginner guide: Handles w or ks pa ce pa th op er at io ns responsibilities for Vectra.
+// Beginner guide: Creates, renames, moves, copies and deletes folders and paths after confirmation.
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { getConfig } from '../utils/config';

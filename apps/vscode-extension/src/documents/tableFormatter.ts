@@ -1,4 +1,4 @@
-// Formats extracted document evidence as a readable table.
+// Beginner guide: Formats extracted document evidence as a readable table.
 import { DocumentTableInput } from './types';
 
 /** Format dynamic extracted records without imposing a document-specific schema. */

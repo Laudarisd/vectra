@@ -1,4 +1,4 @@
-// Beginner guide: Checks that g en er at io n u i.t es t behavior stays correct as the project changes.
+// Beginner guide: Checks that generation ui behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -8,7 +8,7 @@ test('generation UI keeps playful progress, live deltas, and a working Stop cont
   const webview = fs.readFileSync('media/main.js', 'utf8');
   const streaming = fs.readFileSync('src/utils/http.ts', 'utf8');
 
-  assert.match(provider, /Wakey-wakey, lookin' 'round/);
+  assert.match(provider, /Reading your request and the workspace/);
   assert.match(provider, /onDelta: \(delta\) => events\.emit\(\{ type: 'ui\.delta'/);
   assert.match(webview, /streamText \+= message\.delta/);
   assert.match(webview, /buildActivityLog\(\)/);

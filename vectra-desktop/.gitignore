@@ -1,0 +1,9 @@
+**/obj/
+**/bin/*
+!src/bin/README.txt
+.vs/
+*.user
+*.suo
+*.dat
+.env
+__pycache__/

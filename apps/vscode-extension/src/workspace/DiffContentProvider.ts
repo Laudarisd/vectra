@@ -1,4 +1,4 @@
-// Beginner guide: Handles d if fc on te nt pr ov id er responsibilities for Vectra.
+// Beginner guide: Supplies the before and after text for the side-by-side diff of a proposed change.
 import * as vscode from 'vscode';
 import { EditProposalManager } from './EditProposalManager';
 

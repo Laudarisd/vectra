@@ -1,4 +1,4 @@
-// Beginner guide: Handles c ha tv ie wp ro vi de r responsibilities for Vectra.
+// Beginner guide: Hosts the sidebar chat: sends state to the webview and handles every button and message from it.
 import { randomBytes, randomUUID } from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -11,6 +11,9 @@ import { DiffContentProvider } from '../workspace/DiffContentProvider';
 import { LocalCredentialStore } from '../providers/LocalCredentialStore';
 import { LlamaCppRuntime } from '../runtime/llama/LlamaCppRuntime';
 import { EditProposalManager } from '../workspace/EditProposalManager';
+import { suggestPrompts } from './PromptSuggestions';
+import { revealInEditor } from '../navigation/FileNavigator';
+import { asksForLocation, firstLineReference } from '../navigation/fileReferences';
 import { PlanManager } from '../state/PlanManager';
 import { TodoManager } from '../state/TodoManager';
 import { AgentRuntimeEvent, AgentSession } from '../agent/AgentSession';
@@ -24,6 +27,8 @@ interface WebviewMessage {
   id?: string;
   editMessageId?: string;
   value?: string;
+  line?: number;
+  endLine?: number;
 }
 
 /** Coordinates the sidebar webview with extension-owned session state. */
@@ -31,6 +36,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   static readonly viewType = 'vectra.chat';
 
   private static readonly HISTORY_KEY = 'vectra.chatHistory';
+  private static readonly MODE_KEY = 'vectra.mode';
   private static readonly ACTIVE_CHAT_KEY = 'vectra.activeChatId';
   private static readonly MAX_STORED_MESSAGES = 300;
 
@@ -46,6 +52,22 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
   private get messages(): ChatMessage[] { return this.session.messages; }
   private get busy(): boolean { return this.session.isBusy; }
+
+  /** True while a request is running, when the model has no capacity for anything else. */
+  get isBusy(): boolean { return this.busy; }
+
+  /** Mirrors the typing-suggestion state at the top of the sidebar: the Vectra logo animates while a suggestion is being written. */
+  showSuggestionState(state: string, detail: string): void {
+    this.suggestionState = { state, detail };
+    void this.post({ type: 'suggestionState', state, detail });
+  }
+  private suggestionState = { state: 'blocked', detail: '' };
+
+  /** Called after the user switches mode in the sidebar. */
+  onModeChanged?: () => void;
+
+  /** The mode selected in the sidebar, remembered per workspace so it is known before the sidebar opens. */
+  get mode(): AgentMode { return this.workspaceState.get<AgentMode>(ChatViewProvider.MODE_KEY, 'ask'); }
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -106,7 +128,13 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     };
     webviewView.webview.html = this.getHtml(webviewView.webview);
     webviewView.webview.onDidReceiveMessage((message: WebviewMessage) => void this.handleMessage(message));
-    webviewView.onDidDispose(() => { this.view = undefined; });
+    // The status strip under the composer names the editor file Vectra reads as context.
+    const postActiveFile = () => void this.post({ type: 'activeFile', value: activeFileLabel() });
+    const editorWatch = vscode.Disposable.from(
+      vscode.window.onDidChangeActiveTextEditor(postActiveFile),
+      vscode.window.onDidChangeVisibleTextEditors(postActiveFile)
+    );
+    webviewView.onDidDispose(() => { editorWatch.dispose(); this.view = undefined; });
     void this.postState();
     if (this.pendingSelectionCheck) {
       this.pendingSelectionCheck = false;
@@ -150,6 +178,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       switch (message.type) {
         case 'ready':
           await this.postState();
+          void this.post({ type: 'suggestionState', ...this.suggestionState });
+          break;
+        case 'modeChanged':
+          if (message.mode && ['agent', 'ask', 'selection'].includes(message.mode)) await this.workspaceState.update(ChatViewProvider.MODE_KEY, message.mode);
+          this.onModeChanged?.();
           break;
         case 'refreshHistory':
           await this.postState();
@@ -312,6 +345,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         case 'supportDeveloper':
           await vscode.commands.executeCommand('vectra.supportDeveloper');
           break;
+        case 'openFile':
+          if (!await revealInEditor({ path: message.value ?? '', line: message.line, endLine: message.endLine })) {
+            void vscode.window.showInformationMessage(`Vectra could not find ${message.value || 'an open file'} in this workspace.`);
+          }
+          break;
         case 'openExternal':
           if (message.value && /^https?:\/\//i.test(message.value)) {
             await vscode.env.openExternal(vscode.Uri.parse(message.value));
@@ -374,6 +412,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       const started = await this.localLlama.startConfiguredModel();
       if (!started) throw new Error('No local GGUF model selected. Click Local Model first, or API Key for cloud.');
     }
+    this.localLlama.unloadWhenIdle(0);
 
     const attachments = editMessageId
       ? this.branchFromEditedMessage(editMessageId)
@@ -407,7 +446,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         // progress or token event so the webview reveals Stop and does not
         // clear the first playful activity line as a stale idle update.
         await this.postState();
-        events.emit({ type: 'ui.progress', message: "Wakey-wakey, lookin' 'round..." });
+        events.emit({ type: 'ui.progress', message: 'Reading your request and the workspace…' });
         return this.controller.run({
           mode,
           permissionMode: config.permissionMode,
@@ -422,7 +461,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           onPlanChanged: (plan) => events.emit({ type: 'ui.plan', plan }),
           onProposalsChanged: () => void this.postState(),
           onSubagentEvent: (subagent) => events.emit({ type: 'ui.subagent', subagent }),
-          onToolActivity: (activity) => events.emit({ type: 'ui.toolActivity', activity })
+          onToolActivity: (activity) => events.emit({ type: 'ui.toolActivity', activity }),
+          onUsage: (usage) => events.emit({ type: 'ui.usage', usage })
         });
       }, this.abortController.signal);
       this.session.addMessage({
@@ -431,6 +471,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         content: result.text,
         createdAt: Date.now()
       });
+      // "Which line has the issue?" is answered by showing it, not only by naming it.
+      const location = asksForLocation(text) ? firstLineReference(result.text) : undefined;
+      if (location) void revealInEditor(location);
     } catch (error) {
       this.session.addMessage({
         id: streamId,
@@ -440,6 +483,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       });
     } finally {
       this.abortController = undefined;
+      this.localLlama.unloadWhenIdle(getConfig().llamaCppIdleUnloadMinutes);
       this.persistMessages();
       await this.postState();
       const revision = this.pendingPlanRevision;
@@ -491,13 +535,16 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private async postState(): Promise<void> {
     const config = getConfig();
     const activePlan = this.plans.get();
-    const isLocal = config.provider === 'llamaCpp' || config.provider === 'ollama';
+    // A model served by a runtime already running on this computer (picked under Local
+    // Model) uses the OpenAI-compatible provider, but it is still a local model.
+    const localRuntime = config.provider === 'openaiCompatible' && isLoopbackUrl(config.openaiCompatibleBaseUrl);
+    const isLocal = config.provider === 'llamaCpp' || config.provider === 'ollama' || localRuntime;
     const chatgptConnected = await this.chatgpt.isSignedIn();
     const hasKey = isLocal || config.provider === 'openaiCompatible' || (config.provider === 'chatgpt' ? chatgptConnected : await this.credentials.has(config.provider));
     const chatgptIdentity = await this.chatgpt.identity();
     const localModelName = config.provider === 'llamaCpp'
       ? (config.localModelPath ? path.basename(config.localModelPath) : '')
-      : config.provider === 'ollama'
+      : config.provider === 'ollama' || localRuntime
         ? config.model
         : '';
     await this.post({
@@ -525,6 +572,13 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       deviceMode: config.deviceMode,
       permissionMode: config.permissionMode,
       theme: config.theme,
+      activeFile: activeFileLabel(),
+      suggestions: this.busy ? [] : suggestPrompts({
+        lastUser: lastMessageText(this.messages, 'user'),
+        lastAssistant: lastMessageText(this.messages, 'assistant'),
+        pendingChanges: this.patches.list().filter((proposal) => proposal.status === 'pending').map((proposal) => proposal.path),
+        activeFile: activeFileLabel()
+      }),
       gpuInfo: await this.describeGpus(config.deviceMode)
     });
   }
@@ -569,30 +623,61 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       case 'ui.toolActivity':
         void this.post({ type: 'toolActivity', activity: event.activity });
         break;
+      case 'ui.usage':
+        void this.post({ type: 'usage', usage: event.usage });
+        break;
     }
   }
 
   private getHtml(webview: vscode.Webview): string {
     const nonce = randomBytes(16).toString('hex');
     const script = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'main.js'));
+    const fileLinks = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'fileLinks.js'));
     const style = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'main.css'));
     const icon = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'VectraLogo.png'));
     const theme = getConfig().theme === 'grayWhite' ? 'grayWhite' : '';
     return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; img-src ${webview.cspSource} data:; script-src 'nonce-${nonce}';"/><link rel="stylesheet" href="${style}"/><title>Vectra</title></head><body data-theme="${theme}">
 <main id="app">
-<header class="topbar"><div class="brand-wrap"><img class="brand-icon" src="${icon}" alt=""/><span class="brand">Vectra</span></div><button id="settingsButton" class="settings-button" title="Vectra settings" aria-label="Vectra settings">⚙</button></header>
-<section class="connection-bar"><button id="cloudConnectionButton" class="connection-button connection-menu" title="Choose ChatGPT or Claude" aria-haspopup="menu">Cloud AI <span aria-hidden="true">⌄</span></button><button id="apiKeyButton" class="connection-button">API Key</button><button id="localModelButton" class="connection-button">Local Model</button><button id="testButton" class="connection-button">Test</button><button id="downloadModelButton" class="connection-button">Download</button></section>
-<nav class="modes"><button class="mode active" data-mode="agent">Agent</button><button class="mode" data-mode="ask">Ask</button><button class="mode" data-mode="selection">Check Selection</button></nav>
+<header class="topbar"><div class="brand-wrap"><img class="brand-icon" src="${icon}" alt=""/><span class="brand">Vectra</span><span id="suggestionChip" class="suggestion-chip hidden" role="status"></span></div><button id="settingsButton" class="settings-button" title="Vectra settings" aria-label="Vectra settings">⚙</button></header>
+<section class="connection-bar"><button id="cloudConnectionButton" class="connection-button" title="Sign in with your ChatGPT account">ChatGPT</button><button id="apiKeyButton" class="connection-button">API Key</button><button id="localModelButton" class="connection-button">Local Model</button><button id="testButton" class="connection-button">Test</button><button id="downloadModelButton" class="connection-button">Download</button></section>
+<nav class="modes"><button class="mode" data-mode="agent">Agent</button><button class="mode active" data-mode="ask">Ask</button><button class="mode" data-mode="selection">Check Selection</button></nav>
 <section id="messages" class="messages" aria-live="polite"></section>
-<section class="composer-wrap"><div id="historyPanel" class="history-panel hidden"><div class="history-title">Local history</div><div id="chatHistory" class="chat-history"></div></div><div id="attachments" class="attachment-list"></div><textarea id="prompt" rows="3" placeholder="Ask Vectra…"></textarea><div class="composer-actions"><div class="left-actions"><button id="attachButton" class="secondary">＋ File</button><button id="clearButton" class="secondary">New Chat</button><button id="historyButton" class="secondary" title="Show saved local chats" aria-expanded="false" aria-controls="historyPanel">History</button><button id="permissionButton" class="secondary permission-button" title="Choose agent permissions" aria-haspopup="menu">Ask me <span aria-hidden="true">⌄</span></button></div><button id="sendButton" class="primary">Send</button><button id="stopButton" class="danger hidden">Stop</button></div></section>
+<section class="composer-wrap"><div id="historyPanel" class="history-panel hidden"><div class="history-title">Local history</div><div id="chatHistory" class="chat-history"></div></div><div id="attachments" class="attachment-list"></div><div id="suggestions" class="suggestions" aria-label="Suggested prompts"></div><textarea id="prompt" rows="3" placeholder="Ask Vectra…"></textarea><div class="composer-actions"><div class="left-actions"><button id="attachButton" class="secondary">＋ File</button><button id="clearButton" class="secondary">New Chat</button><button id="historyButton" class="secondary" title="Show saved local chats" aria-expanded="false" aria-controls="historyPanel">History</button><button id="permissionButton" class="secondary permission-button" title="Choose agent permissions" aria-haspopup="menu">Ask me <span aria-hidden="true">⌄</span></button></div><button id="sendButton" class="primary">Send</button><button id="stopButton" class="danger hidden">Stop</button></div><div class="status-bar"><span id="runTimer" class="status-chip hidden" title="Time spent on this request"></span><button id="agentsButton" class="status-chip" title="Show the agent map" aria-haspopup="dialog"><span class="agent-dot"></span><span id="agentsCount">0 agents</span></button><span id="activeFile" class="status-chip hidden"></span></div></section>
 </main>
 <dialog id="settingsDialog" class="settings-dialog"><form method="dialog" class="settings-card"><div class="settings-title"><div><strong>Vectra Settings</strong><div class="settings-subtitle">Runtime, model capability and support</div></div><button class="dialog-close" value="cancel" aria-label="Close">×</button></div><section class="settings-section"><h3>Runtime</h3><div id="runtimeInfo" class="runtime-info"></div><div class="device-row"><span>Device</span><select id="deviceMode"><option value="auto">Auto</option><option value="gpu">GPU</option><option value="cpu">CPU</option></select></div><div class="device-row"><span>Theme</span><select id="themeMode"><option value="auto">Match VS Code</option><option value="grayWhite">Gray / White</option></select></div><div id="gpuInfo" class="capability-info hidden"></div><div id="capabilityInfo" class="capability-info"></div></section><section class="settings-section"><h3>General information</h3><div class="contact-grid"><span>Version</span><strong>v${this.extensionVersion}</strong><span>Email</span><strong>test@gmail.com</strong><span>Contact</span><strong>+0000000000</strong><span>GitHub</span><strong>Laudarisd</strong></div></section><section class="settings-section"><h3>Support & advanced</h3><div class="settings-actions"><button id="advancedSettingsButton" type="button" class="secondary">Advanced Settings</button><button id="supportButton" type="button" class="secondary">Support Developer</button></div></section><div class="dialog-actions"><button value="cancel" class="primary">Done</button></div></form></dialog>
-<script nonce="${nonce}" src="${script}"></script></body></html>`;
+<dialog id="agentDialog" class="settings-dialog agent-dialog"><form method="dialog" class="settings-card"><div class="settings-title"><div><strong>Agent map</strong><div id="agentSummary" class="settings-subtitle"></div></div><button class="dialog-close" value="cancel" aria-label="Close">×</button></div><div id="agentMap" class="agent-map"></div></form></dialog>
+<script nonce="${nonce}" src="${fileLinks}"></script><script nonce="${nonce}" src="${script}"></script></body></html>`;
   }
+}
+
+function activeFileLabel(): string {
+  // Clicking into the chat can leave no "active" editor, so fall back to the
+  // file still visible beside it instead of hiding the chip.
+  const isFile = (editor: vscode.TextEditor) => ['file', 'untitled', 'vscode-remote'].includes(editor.document.uri.scheme);
+  const active = vscode.window.activeTextEditor;
+  const document = (active && isFile(active) ? active : vscode.window.visibleTextEditors.find(isFile))?.document;
+  return document ? vscode.workspace.asRelativePath(document.uri, false) : '';
 }
 
 function defaultSelectionPrompt(): string {
   return 'Explain and review the EXACT current selection in detail. Walk through the selected lines/fields, what they do, how they relate, assumptions, bugs or edge cases, and improvements. Do not edit files.';
+}
+
+/** True for a URL on this computer, such as a local llama-server, LM Studio or vLLM endpoint. */
+function isLoopbackUrl(value: string): boolean {
+  try {
+    return ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(new URL(value).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** Text of the newest message from one side of the chat, or '' when there is none. */
+function lastMessageText(messages: readonly ChatMessage[], role: ChatMessage['role']): string {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    if (messages[index].role === role) return messages[index].content;
+  }
+  return '';
 }
 
 function toWebviewProposal(

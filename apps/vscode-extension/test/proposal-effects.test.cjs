@@ -1,4 +1,4 @@
-// Beginner guide: Checks that p ro po sa l e ff ec ts.t es t behavior stays correct as the project changes.
+// Beginner guide: Checks that proposal effects behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');

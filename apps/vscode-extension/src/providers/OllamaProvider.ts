@@ -1,4 +1,4 @@
-// Beginner guide: Handles o ll am ap ro vi de r responsibilities for Vectra.
+// Beginner guide: Handles ollama provider responsibilities for Vectra.
 import { ModelInfo, ProviderRequest, TextProvider } from '../types';
 import { AGENT_ENVELOPE_SCHEMA } from '../agent/protocol';
 import { fetchJson, streamNdjson } from '../utils/http';
@@ -46,9 +46,9 @@ export class OllamaProvider implements TextProvider {
         { role: 'system', content: request.systemPrompt },
         { role: 'user', content: request.userPrompt }
       ],
-      // Keeping the model resident avoids Ollama's default 5-minute unload,
-      // which otherwise reloads the whole model from disk on the next turn.
-      keep_alive: '30m',
+      // Long enough to avoid a reload between turns of one working session,
+      // short enough that an unused model stops holding RAM/VRAM.
+      keep_alive: '10m',
       options,
       // Ollama's own switch for models that support extended reasoning.
       ...(request.reasoning === 'minimal' ? { think: false } : {}),

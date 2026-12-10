@@ -1,10 +1,10 @@
-// Beginner guide: Handles c om ma nd ru nn er responsibilities for Vectra.
+// Beginner guide: Runs a command, file or test the agent requested, after the user confirms it.
 import * as vscode from 'vscode';
 import { spawn } from 'node:child_process';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { resolveWorkspacePath } from '../utils/path';
+import { resolveWorkspacePath, toolWorkspaceFolders } from '../utils/path';
 
 export class CommandRunner implements vscode.Disposable {
   private readonly output = vscode.window.createOutputChannel('Vectra · Commands');
@@ -57,7 +57,7 @@ export class CommandRunner implements vscode.Disposable {
   dispose(): void { this.output.dispose(); }
 
   private resolveCwd(cwdInput: string): string {
-    const folders = vscode.workspace.workspaceFolders;
+    const folders = toolWorkspaceFolders();
     if (!folders?.length) throw new Error('Open a workspace folder before running commands.');
     if (!cwdInput.trim() || cwdInput.trim() === folders[0].name) return folders[0].uri.fsPath;
     const resolved = resolveWorkspacePath(cwdInput);

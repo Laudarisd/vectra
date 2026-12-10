@@ -1,4 +1,4 @@
-// Beginner guide: Checks that p ro to co l.t es t behavior stays correct as the project changes.
+// Beginner guide: Checks that protocol behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parseAgentEnvelope, buildChatSystemPrompt, buildSystemPrompt } = require('../build/agent/protocol.js');
@@ -140,4 +140,16 @@ test('agent exposes confirmed file and directory path operations', () => {
   assert.deepEqual(parsed.actions.map((action) => action.type), [
     'create_directory', 'rename_path', 'move_path', 'copy_path', 'delete_directory'
   ]);
+});
+
+test('a reply holding a tool call followed by a made-up result still runs the tool call', () => {
+  const raw = '{"message":"I\'ll check the layout first.","tool_calls":[{"name":"list_files","args":{"path":"","maxDepth":2}}]}' +
+    '{"message":"I couldn\'t verify the layout, so I changed nothing.","tool_calls":[]}';
+  const envelope = parseAgentEnvelope(raw);
+  assert.equal(envelope.actions.length, 1);
+  assert.equal(envelope.actions[0].type, 'list_files');
+  assert.equal(envelope.message, "I'll check the layout first.");
+  assert.equal(envelope.done, false);
+  const braces = parseAgentEnvelope('{"message":"A brace } inside a string is not the end.","actions":[]} trailing text');
+  assert.equal(braces.message, 'A brace } inside a string is not the end.');
 });

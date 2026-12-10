@@ -1,3 +1,4 @@
+// Beginner guide: Plans how a local model is loaded into RAM and GPU memory, and which model sizes to recommend.
 export interface LocalMemoryHardware {
   maxVramMiB?: number;
   cpuCores: number;
@@ -37,9 +38,9 @@ export function planLocalModelMemory(input: {
   const contextCeiling = pressure === 'high' ? 2048 : pressure === 'balanced' ? 4096 : 8192;
   const contextSize = Math.max(2048, Math.min(input.requestedContextSize, contextCeiling));
   const baseCores = hardware.performanceCores ?? hardware.cpuCores;
-  const automaticThreads = pressure === 'high'
-    ? Math.ceil(baseCores / 2)
-    : Math.ceil(baseCores * 2 / 3);
+  const cpuShare = pressure === 'high' ? Math.ceil(baseCores / 2) : Math.ceil(baseCores * 2 / 3);
+  // A model that fits in VRAM generates on the GPU; extra CPU threads only spin and add heat.
+  const automaticThreads = input.residentOnGpu ? Math.min(4, cpuShare) : cpuShare;
   const threads = input.explicitThreads && input.explicitThreads > 0
     ? input.explicitThreads
     : input.threadProfile === 'performance'

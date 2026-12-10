@@ -1,4 +1,4 @@
-// Beginner guide: Handles e xt en si on to ol ex ec ut or responsibilities for Vectra.
+// Beginner guide: Carries out each tool the model asks for (read, search, propose edits, run commands) and enforces what each mode may do.
 import { AgentAction, AgentMode, Attachment, PermissionMode, TodoItem } from '../types';
 import { CommandRunner } from '../workspace/CommandRunner';
 import { GitTools } from '../workspace/GitTools';
@@ -8,7 +8,7 @@ import { PlanManager } from '../state/PlanManager';
 import { TodoManager } from '../state/TodoManager';
 import { WebTools } from '../tools/WebTools';
 import { WorkspaceTools } from '../workspace/WorkspaceTools';
-import { normalizeAgentPath } from '../utils/path';
+import { agentWorktreeRoot, normalizeAgentPath } from '../utils/path';
 import { safeJson, truncateMiddle } from '../utils/text';
 import { AgentToolRouter, describeVectraTool, VECTRA_SUBAGENT_DENIED_TOOL_NAMES, VECTRA_WRITE_OR_EXECUTE_TOOL_NAMES } from '../tools';
 
@@ -65,6 +65,14 @@ export class ExtensionToolExecutor {
     if (context.signal?.aborted) throw new Error('Request cancelled.');
     try {
       const result = await this.router.execute(action, context);
+      if (agentWorktreeRoot() && result.proposalIds.length) {
+        for (const id of result.proposalIds) await this.patches.writeIsolated(id);
+        return {
+          observation: `${result.observation}\nISOLATED WORKTREE: written to this agent's own git worktree. The user reviews the changes when this agent finishes.`,
+          proposalIds: [],
+          effect: 'none'
+        };
+      }
       if (context.permissionMode === 'full' && result.proposalIds.length) {
         for (const id of result.proposalIds) await this.patches.accept(id);
         return {
@@ -277,15 +285,17 @@ export class ExtensionToolExecutor {
       if (this.patches.list().some((proposal) => proposal.status === 'pending')) {
         return this.denied(action, 'Pending file proposals must be accepted or rejected before changing workspace paths.');
       }
+      // Inside a subagent's own worktree a path change touches nothing of the user's yet.
+      const auto = context.permissionMode === 'full' || Boolean(agentWorktreeRoot());
       const output = action.type === 'create_directory'
-        ? await this.pathOperations.createDirectory(action.path, action.reason, context.signal, context.permissionMode === 'full')
+        ? await this.pathOperations.createDirectory(action.path, action.reason, context.signal, auto)
         : action.type === 'rename_path'
-          ? await this.pathOperations.rename(action.path, action.destinationPath, action.reason, context.signal, context.permissionMode === 'full')
+          ? await this.pathOperations.rename(action.path, action.destinationPath, action.reason, context.signal, auto)
           : action.type === 'move_path'
-            ? await this.pathOperations.move(action.path, action.destinationPath, action.reason, context.signal, context.permissionMode === 'full')
+            ? await this.pathOperations.move(action.path, action.destinationPath, action.reason, context.signal, auto)
             : action.type === 'copy_path'
-              ? await this.pathOperations.copy(action.path, action.destinationPath, action.reason, context.signal, context.permissionMode === 'full')
-              : await this.pathOperations.deleteDirectory(action.path, action.recursive === true, action.reason, context.signal, context.permissionMode === 'full');
+              ? await this.pathOperations.copy(action.path, action.destinationPath, action.reason, context.signal, auto)
+              : await this.pathOperations.deleteDirectory(action.path, action.recursive === true, action.reason, context.signal, auto);
       return this.result(action, output, [], 'workspace');
     }
 
@@ -323,9 +333,14 @@ export class ExtensionToolExecutor {
     return `PENDING FILE ${normalizeAgentPath(filePath)} lines ${start}-${end} of ${lines.length}\n${numbered.join('\n')}`;
   }
 
-  /** Writes/execution stay blocked until the current plan is approved — a missing, pending, or rejected plan all block. */
+  /**
+   * A plan is optional: each file change, folder change and command already asks
+   * for its own approval. Only a plan the user has not approved yet, or has
+   * rejected, holds writes back.
+   */
   private planBlocksWrites(): boolean {
-    return this.plans.get()?.status !== 'approved';
+    const status = this.plans.get()?.status;
+    return status === 'pending' || status === 'rejected';
   }
 
   private denied(action: AgentAction, reason: string): ToolExecutionResult {

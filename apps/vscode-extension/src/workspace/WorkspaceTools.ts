@@ -1,11 +1,11 @@
-// Beginner guide: Handles w or ks pa ce to ol s responsibilities for Vectra.
+// Beginner guide: Reads, lists and searches workspace files for the agent.
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { AgentAction, Attachment } from '../types';
 import { AttachmentService } from '../documents/AttachmentService';
 import { extractDocumentText, documentFormatForPath } from '../documents/DocumentCodec';
 import { getConfig } from '../utils/config';
-import { isSensitiveAgentPath, normalizeAgentPath, relativeToWorkspace, resolveWorkspacePath, searchRoots, validateAgentRelativePath } from '../utils/path';
+import { isSensitiveAgentPath, normalizeAgentPath, relativeToWorkspace, resolveWorkspacePath, searchRoots, toolWorkspaceFolders, validateAgentRelativePath } from '../utils/path';
 import { safeJson } from '../utils/text';
 
 const COMMON_EXCLUDED_DIRS = new Set(['.git','node_modules','dist','build','out','.next','.venv','venv','__pycache__','coverage','.idea','.vs']);
@@ -27,7 +27,7 @@ export class WorkspaceTools {
 
   async workspaceSummary(pathInput = ''): Promise<string> {
     assertWorkspaceTrusted();
-    const folders = vscode.workspace.workspaceFolders;
+    const folders = toolWorkspaceFolders();
     if (!folders?.length) return 'No workspace folder is open.';
     validateAgentRelativePath(pathInput || '', true);
     const config = getConfig();
@@ -143,7 +143,7 @@ export class WorkspaceTools {
   }
 
   private async listFiles(pathInput = '', glob = '**/*', maxResults = 80): Promise<string> {
-    const folders = vscode.workspace.workspaceFolders;
+    const folders = toolWorkspaceFolders();
     if (!folders?.length) return 'No workspace folder is open.';
     const config = getConfig();
     const safeMax = clamp(maxResults, 1, 2000);
@@ -195,7 +195,7 @@ export class WorkspaceTools {
 
   private async searchText(query: string, pathInput = '', glob = '**/*', maxResults = 30, caseSensitive = false): Promise<string> {
     if (!query) throw new Error('search_text requires a non-empty query.');
-    const folders = vscode.workspace.workspaceFolders;
+    const folders = toolWorkspaceFolders();
     if (!folders?.length) return 'No workspace folder is open.';
     const config = getConfig();
     const safeMax = clamp(maxResults, 1, 200);
@@ -250,7 +250,7 @@ async function walkDirectory(uri: vscode.Uri, folder: vscode.WorkspaceFolder, pr
     if (rows.length >= maxResults) return;
     if (COMMON_EXCLUDED_DIRS.has(name)) continue;
     const relativeLocal = prefix ? `${prefix}/${name}` : name;
-    const displayPath = (vscode.workspace.workspaceFolders?.length ?? 0) > 1 ? `${folder.name}/${relativeLocal}` : relativeLocal;
+    const displayPath = (toolWorkspaceFolders()?.length ?? 0) > 1 ? `${folder.name}/${relativeLocal}` : relativeLocal;
     if (!allowSensitive && isSensitiveAgentPath(displayPath)) continue;
     const child = vscode.Uri.joinPath(uri, name);
     if (type & vscode.FileType.Directory) {

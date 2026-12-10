@@ -40,24 +40,108 @@ export async function searchWeb(query: string, maxResults?: number, signal?: Abo
   if (/\b(?:paper|papers|research|study|studies|journal|doi|citation|academic|scholar|arxiv|preprint)\b/i.test(q)) {
     providers.unshift({ name: 'OpenAlex', url: `https://api.openalex.org/works?search=${encoded}&per-page=${capped}`, parse: parseOpenAlexResults });
   }
+  // Wikipedia answers plain API requests even where search engines refuse automated ones.
+  providers.push({ name: 'Wikipedia', url: `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encoded}&srlimit=${capped}&format=json`, parse: parseWikipediaResults });
+  // Weather comes straight from a forecast service: no search engine is needed
+  // for it, so it still works when every one of them blocks the request.
+  const weather = await weatherReport(q, signal);
   const failures: string[] = [];
+  const loose: SearchResult[] = [];
   for (const provider of providers) {
     try {
       const body = await httpGetText(provider.url, signal);
-      const results = provider.parse(body, capped);
-      if (results.length) return formatSearchResults(results);
-      failures.push(`${provider.name}: no results`);
+      const parsed = provider.parse(body, capped);
+      // One result covering most of the query shows the provider answered it, so
+      // its other on-topic results are kept too. Results that only share a single
+      // word are a last resort, once every provider has been tried.
+      const results = relevantResults(parsed, q, 0.6).length ? relevantResults(parsed, q, 0) : [];
+      if (results.length) return [weather, formatSearchResults(results)].filter(Boolean).join('\n\n');
+      if (!loose.length) loose.push(...relevantResults(parsed, q, 0));
+      failures.push(`${provider.name}: ${/anomaly-modal|captcha/i.test(body) ? 'refused the automated request' : 'no relevant results'}`);
     } catch (error) {
       if (signal?.aborted) throw new Error('Web search was cancelled.');
       failures.push(`${provider.name}: ${friendlyNetworkError(error)}`);
     }
   }
+  if (weather || loose.length) return [weather, loose.length ? formatSearchResults(loose) : ''].filter(Boolean).join('\n\n');
   // A network outage is a recoverable tool observation, not a reason to abort
   // the entire agent run. The model can explain it or continue from context.
   return `Web search is temporarily unavailable. Check the internet, DNS, VPN, or firewall, or try again. Provider details: ${failures.join('; ')}.`;
 }
 
 interface SearchResult { title: string; href: string; snippet: string }
+
+const QUERY_FILLER = new Set(['the', 'and', 'for', 'get', 'give', 'show', 'tell', 'what', 'whats', 'how', 'who', 'when', 'where', 'why', 'with', 'from', 'about', 'please', 'can', 'could', 'you', 'latest', 'current', 'currently', 'today', 'now', 'best', 'new', 'are', 'was', 'does']);
+
+/**
+ * Keeps results that contain at least `share` of the query's words (always at least one). A search engine that
+ * refuses automated requests sometimes answers with unrelated pages instead
+ * of an error, and those must never reach the model as evidence.
+ */
+function relevantResults(results: SearchResult[], query: string, share: number): SearchResult[] {
+  const terms = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((term) => term.length >= 3 && !QUERY_FILLER.has(term));
+  if (!terms.length) return results;
+  return results.filter((result) => {
+    const text = `${result.title} ${result.snippet} ${result.href}`.toLowerCase();
+    return terms.filter((term) => text.includes(term)).length >= Math.max(1, Math.ceil(terms.length * share));
+  });
+}
+
+function parseWikipediaResults(json: string, capped: number): SearchResult[] {
+  try {
+    const pages = JSON.parse(json)?.query?.search;
+    if (!Array.isArray(pages)) return [];
+    return pages.slice(0, capped).map((page) => ({
+      title: `${page.title} - Wikipedia`,
+      href: `https://en.wikipedia.org/wiki/${encodeURIComponent(String(page.title).replace(/ /g, '_'))}`,
+      snippet: htmlToText(String(page.snippet ?? ''))
+    }));
+  } catch { return []; }
+}
+
+const WEATHER_WORDS = /\b(?:weather|forecast|temperature)\b/i;
+const NOT_A_PLACE = /\b(?:get|give|show|tell|check|me|us|the|what|whats|what's|is|it|how|hows|how's|please|can|could|you|current|currently|today|tonight|tomorrow|now|right|latest|live|weather|forecast|temperature|like|of|in|for|at|a|an|and|this|week|weekend|there)\b/gi;
+/** WMO weather codes, as reported by the forecast service. */
+const WEATHER_CODES: Record<number, string> = {
+  0: 'clear sky', 1: 'mainly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'freezing fog',
+  51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 56: 'freezing drizzle', 57: 'freezing drizzle',
+  61: 'light rain', 63: 'rain', 65: 'heavy rain', 66: 'freezing rain', 67: 'freezing rain',
+  71: 'light snow', 73: 'snow', 75: 'heavy snow', 77: 'snow grains', 80: 'rain showers', 81: 'rain showers', 82: 'violent rain showers',
+  85: 'snow showers', 86: 'heavy snow showers', 95: 'thunderstorm', 96: 'thunderstorm with hail', 99: 'thunderstorm with hail'
+};
+
+/**
+ * Current conditions and a three-day forecast for the place named in a weather
+ * question, from Open-Meteo (free, no key). Empty when the query is not about
+ * weather, names no place the service knows, or the service cannot be reached.
+ */
+async function weatherReport(query: string, signal?: AbortSignal): Promise<string> {
+  if (!WEATHER_WORDS.test(query)) return '';
+  const words = query.replace(/[?!.,;:]/g, ' ').replace(NOT_A_PLACE, ' ').split(/\s+/).filter(Boolean);
+  try {
+    // "seoul south korea" is not a place name on its own, so trailing words are dropped until one matches.
+    for (let count = Math.min(words.length, 4); count >= 1; count--) {
+      const name = words.slice(0, count).join(' ');
+      const place = JSON.parse(await httpGetText(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1`, signal))?.results?.[0];
+      if (!place) continue;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}` +
+        '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m' +
+        '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=3';
+      const data = JSON.parse(await httpGetText(url, signal));
+      const now = data.current;
+      const sky = (code: number) => WEATHER_CODES[code] ?? `weather code ${code}`;
+      const days = (data.daily?.time ?? []).map((day: string, index: number) =>
+        `${day}: ${sky(data.daily.weather_code[index])}, ${data.daily.temperature_2m_min[index]} to ${data.daily.temperature_2m_max[index]}°C, ` +
+        `${data.daily.precipitation_probability_max[index] ?? 0}% chance of precipitation`);
+      return `LIVE WEATHER for ${[place.name, place.admin1, place.country].filter(Boolean).join(', ')} (Open-Meteo, observed ${now.time} ${data.timezone})\n${url}\n` +
+        `Now: ${now.temperature_2m}°C, feels like ${now.apparent_temperature}°C, ${sky(now.weather_code)}, humidity ${now.relative_humidity_2m}%, ` +
+        `wind ${now.wind_speed_10m} km/h, precipitation ${now.precipitation} mm.\n${days.join('\n')}`;
+    }
+  } catch {
+    if (signal?.aborted) throw new Error('Web search was cancelled.');
+  }
+  return '';
+}
 
 function parseDuckDuckGoResults(html: string, capped: number): SearchResult[] {
   const titles: string[] = [];
@@ -136,7 +220,14 @@ export async function fetchWebPage(rawUrl: string, signal?: AbortSignal): Promis
   try {
     content = JSON.stringify(JSON.parse(body), null, 2);
   } catch {
-    content = htmlToText(body);
+    content = readableText(body);
+    // A JavaScript-rendered page arrives as a nearly empty shell; the reader renders it.
+    if (content.length < 400 && /<script\b/i.test(body)) {
+      try {
+        const rendered = (await httpGetText(`https://r.jina.ai/${url.toString()}`, signal)).trim();
+        if (rendered.length > content.length) content = rendered;
+      } catch { /* keep the direct text */ }
+    }
   }
   return content.trim() ? truncateMiddle(content, MAX_OUTPUT) : 'No readable text content was found at this URL.';
 }
@@ -145,7 +236,7 @@ export async function fetchWebPage(rawUrl: string, signal?: AbortSignal): Promis
 async function httpGetText(url: string, signal?: AbortSignal): Promise<string> {
   const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
   const response = await fetch(url, {
-    headers: { 'User-Agent': USER_AGENT },
+    headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' },
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout
   });
   if (!response.ok) throw new Error(`Request failed with HTTP ${response.status} for ${url}`);
@@ -263,9 +354,16 @@ function decodeDuckDuckGoUrl(href: string): string {
   }
 }
 
-/** Turn an HTML page into readable plain text: drop scripts/styles, keep line breaks, decode entities. */
+/** Prefer the page's <article>/<main> block so menus and sidebars do not crowd out the content. */
+function readableText(html: string): string {
+  const main = html.match(/<(article|main)\b[\s\S]*<\/\1>/i)?.[0];
+  const text = main ? htmlToText(main) : '';
+  return text.length >= 400 ? text : htmlToText(html);
+}
+
+/** Turn an HTML page into readable plain text: drop scripts/styles/navigation, keep line breaks, decode entities. */
 function htmlToText(html: string): string {
-  const withoutNonContent = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '');
+  const withoutNonContent = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|svg|nav|footer|aside|form|iframe)\b[\s\S]*?<\/\1>/gi, '');
   const withBreaks = withoutNonContent.replace(/<\/(p|div|li|h[1-6]|tr|br)\s*>/gi, '\n').replace(/<br\s*\/?>/gi, '\n');
   const stripped = withBreaks.replace(/<[^>]+>/g, ' ');
   return decodeEntities(stripped).replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();

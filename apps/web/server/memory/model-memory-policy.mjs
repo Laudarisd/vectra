@@ -1,3 +1,4 @@
+// Beginner guide: Picks which local model sizes to recommend for this computer.
 /** Dynamic recommendation ceiling. Larger models remain available as explicit quality-first choices. */
 export function recommendedModelParametersB(hardware) {
   const budgetMiB = hardware.maxVramMiB

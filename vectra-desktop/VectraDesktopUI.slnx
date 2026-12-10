@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/Vectra.Core/Vectra.Core.csproj" />
+  <Project Path="src/Vectra.Codex/Vectra.Codex.csproj" />
+  <Project Path="src/Vectra.Windows/Vectra.Windows.csproj" />
+  <Project Path="src/Vectra.Desktop/Vectra.Desktop.csproj" />
+  <Project Path="src/Vectra.Tests/Vectra.Tests.csproj" />
+</Solution>

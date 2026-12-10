@@ -1,4 +1,4 @@
-// Beginner guide: Handles g pu d et ec t responsibilities for Vectra.
+// Beginner guide: Handles gpu detect responsibilities for Vectra.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 

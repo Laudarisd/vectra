@@ -1,4 +1,4 @@
-// Beginner guide: Handles c on fi g responsibilities for Vectra.
+// Beginner guide: Reads and writes the Vectra settings.
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { PermissionMode, ProviderId } from '../types';
@@ -21,6 +21,8 @@ export interface AgentConfiguration {
   llamaCppPort: number;
   llamaCppContextSize: number;
   llamaCppLoadTimeoutSeconds: number;
+  /** Minutes without a request before the local model is unloaded; 0 keeps it loaded. */
+  llamaCppIdleUnloadMinutes: number;
   llamaCppGpuLayers: string;
   llamaCppThreads: number;
   llamaCppThreadProfile: 'auto' | 'performance' | 'efficiency';
@@ -45,6 +47,12 @@ export interface AgentConfiguration {
   deepAgentRecursionLimit: number;
   maxSubagentSteps: number;
   maxConcurrentSubagents: number;
+  agentWorktrees: boolean;
+  autoDelegate: boolean;
+  validateWork: boolean;
+  inlineReview: boolean;
+  inlineSuggestions: boolean;
+  inlineSuggestionModel: string;
   maxFileBytes: number;
   maxContextCharacters: number;
   localRequestTimeoutSeconds: number;
@@ -60,7 +68,8 @@ export function getConfig(): AgentConfiguration {
     permissionMode: c.get<PermissionMode>('permissionMode', 'ask'),
     provider: c.get<ProviderId>('provider', 'llamaCpp'),
     model: c.get<string>('model', '').trim(),
-    agentHarness: c.get<AgentHarness>('agentHarness', 'deepagents'),
+    // The setting reads "agent" / "compact"; the older "deepagents" / "vectra" values still work.
+    agentHarness: ['compact', 'vectra'].includes(c.get<string>('agentHarness', 'agent')) ? 'vectra' : 'deepagents',
     localModelPath: c.get<string>('localModelPath', '').trim(),
     localModelDirectory: c.get<string>('localModelDirectory', '').trim(),
     modelsDirectory: c.get<string>('modelsDirectory', '').trim(),
@@ -68,6 +77,7 @@ export function getConfig(): AgentConfiguration {
     llamaCppPort: c.get<number>('llamaCppPort', 8080),
     llamaCppContextSize: c.get<number>('llamaCppContextSize', 8192),
     llamaCppLoadTimeoutSeconds: c.get<number>('llamaCppLoadTimeoutSeconds', 3600),
+    llamaCppIdleUnloadMinutes: c.get<number>('llamaCppIdleUnloadMinutes', 0),
     llamaCppGpuLayers: c.get<string>('llamaCppGpuLayers', 'auto').trim() || 'auto',
     llamaCppThreads: c.get<number>('llamaCppThreads', 0),
     llamaCppThreadProfile: c.get<AgentConfiguration['llamaCppThreadProfile']>('llamaCppThreadProfile', 'auto'),
@@ -90,6 +100,12 @@ export function getConfig(): AgentConfiguration {
     deepAgentRecursionLimit: c.get<number>('deepAgentRecursionLimit', 120),
     maxSubagentSteps: c.get<number>('maxSubagentSteps', 6),
     maxConcurrentSubagents: c.get<number>('maxConcurrentSubagents', 2),
+    agentWorktrees: c.get<boolean>('agentWorktrees', true),
+    autoDelegate: c.get<boolean>('autoDelegate', true),
+    validateWork: c.get<boolean>('validateWork', true),
+    inlineReview: c.get<boolean>('inlineReview', true),
+    inlineSuggestions: c.get<boolean>('inlineSuggestions', true),
+    inlineSuggestionModel: c.get<string>('inlineSuggestionModel', '').trim(),
     maxFileBytes: c.get<number>('maxFileBytes', 1_000_000),
     maxContextCharacters: c.get<number>('maxContextCharacters', 180_000),
     localRequestTimeoutSeconds: c.get<number>('localRequestTimeoutSeconds', 3600),

@@ -1,4 +1,4 @@
-// Beginner guide: Checks that c on tr ol le r c on tr ac t.t es t behavior stays correct as the project changes.
+// Beginner guide: Checks that controller contract behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -43,8 +43,13 @@ test('controller sends parsed text once and reserves provider attachments for me
   assert.match(src, /attachment\.kind === 'image' \|\| attachment\.kind === 'pdf'/);
 });
 
+/** The controller plus the helper files split out of it, read as one text. */
+function controllerSources() {
+  return ['AgentController', 'TaskIntent', 'UserPrompt'].map((name) => fs.readFileSync(`src/agent/${name}.ts`, 'utf8')).join('\n');
+}
+
 test('controller prevents stale chat actions from hijacking a new topic', () => {
-  const src = fs.readFileSync('src/agent/AgentController.ts','utf8');
+  const src = controllerSources();
   const context = fs.readFileSync('src/agent/ConversationContext.ts','utf8');
   assert.match(src, /ACTIVE TASK REMINDER/);
   assert.match(src, /formatRecentHistory/);
@@ -69,7 +74,7 @@ test('controller suppresses repeated tool-action loops', () => {
 });
 
 test('substantial research keeps working until evidence coverage is sufficient', () => {
-  const src = fs.readFileSync('src/agent/AgentController.ts','utf8');
+  const src = controllerSources();
   assert.match(src, /let researchSearchCalls = 0/);
   assert.match(src, /let researchFetchCalls = 0/);
   assert.match(src, /needsMoreResearch\(opts\.task, researchSearchCalls, researchFetchCalls\)/);
@@ -80,7 +85,7 @@ test('substantial research keeps working until evidence coverage is sufficient',
 });
 
 test('explicit searches and unmistakable live questions are executed by the host for local models', () => {
-  const src = fs.readFileSync('src/agent/AgentController.ts', 'utf8');
+  const src = controllerSources();
   assert.match(src, /const mandatoryWebQuery = requestedWebQuery/);
   assert.match(src, /liveInformationQuery\(value\)/);
   assert.match(src, /type: 'web_search', query: mandatoryWebQuery/);

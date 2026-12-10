@@ -1,4 +1,5 @@
-// Beginner guide: Handles p at h responsibilities for Vectra.
+// Beginner guide: Turns a path the model gives into a safe location inside the workspace, or inside a subagent worktree.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 
@@ -6,6 +7,20 @@ export interface ResolvedWorkspacePath {
   uri: vscode.Uri;
   relativePath: string;
   folder: vscode.WorkspaceFolder;
+}
+
+/** Set while a tool runs for a subagent that has its own git worktree: paths then resolve there, not in the open folder. */
+export const agentWorktreeScope = new AsyncLocalStorage<{ root: string }>();
+
+export function agentWorktreeRoot(): string | undefined {
+  return agentWorktreeScope.getStore()?.root;
+}
+
+/** The folders tools work in: the calling agent's worktree when it has one, else the open workspace. */
+export function toolWorkspaceFolders(): readonly vscode.WorkspaceFolder[] | undefined {
+  const folders = vscode.workspace.workspaceFolders;
+  const root = agentWorktreeRoot();
+  return root && folders?.length ? [{ uri: vscode.Uri.file(root), name: folders[0].name, index: 0 }] : folders;
 }
 
 export function normalizeAgentPath(input: string): string {
@@ -60,7 +75,7 @@ export function validateAgentRelativePath(input: string, allowEmpty = false): st
 }
 
 export function resolveWorkspacePath(input: string): ResolvedWorkspacePath {
-  const folders = vscode.workspace.workspaceFolders;
+  const folders = toolWorkspaceFolders();
   if (!folders?.length) {
     throw new Error('Open a workspace folder before using file tools.');
   }
@@ -78,6 +93,11 @@ export function resolveWorkspacePath(input: string): ResolvedWorkspacePath {
 }
 
 export function relativeToWorkspace(uri: vscode.Uri): string | undefined {
+  const root = agentWorktreeRoot();
+  if (root) {
+    const inside = path.relative(root, uri.fsPath).replace(/\\/g, '/');
+    return inside.startsWith('..') ? undefined : inside;
+  }
   const folder = vscode.workspace.getWorkspaceFolder(uri);
   if (!folder) {
     return undefined;
@@ -87,7 +107,7 @@ export function relativeToWorkspace(uri: vscode.Uri): string | undefined {
 }
 
 export function searchRoots(pathInput: string): Array<{ folder: vscode.WorkspaceFolder; baseUri: vscode.Uri }> {
-  const folders = vscode.workspace.workspaceFolders;
+  const folders = toolWorkspaceFolders();
   if (!folders?.length) {
     return [];
   }

@@ -15,8 +15,9 @@
 <p align="center">
   <a href="./apps/vscode-extension"><img src="https://img.shields.io/badge/VS_Code-Extension-007ACC?logo=visualstudiocode" alt="VS Code extension"></a>
   <a href="./apps/web"><img src="https://img.shields.io/badge/Web-Local_AI_Workspace-4f46e5" alt="Vectra Web"></a>
+  <a href="./vectra-desktop"><img src="https://img.shields.io/badge/Desktop-Windows_beta-0f766e" alt="Vectra Desktop for Windows (beta)"></a>
   <a href="https://github.com/ggml-org/llama.cpp"><img src="https://img.shields.io/badge/Models-CPU%20%7C%20GPU%20%7C%20Cloud-2ea44f" alt="CPU, GPU, and cloud model support"></a>
-  <a href="./apps/vscode-extension/CHANGELOG.md"><img src="https://img.shields.io/badge/extension-1.2.13-blue" alt="Extension version 1.2.13"></a>
+  <a href="./apps/vscode-extension/CHANGELOG.md"><img src="https://img.shields.io/badge/extension-1.2.14-blue" alt="Extension version 1.2.14"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Proprietary-orange" alt="Proprietary license"></a>
 </p>
 
@@ -47,6 +48,13 @@ Your local model, prompts, files, and chat history remain on your computer unles
 | --- | --- | --- |
 | **Vectra AI for VS Code** | Repository-aware coding, reviewed edits, terminal tasks, and local development | [Extension guide](apps/vscode-extension/README.md) |
 | **Vectra Web** | General AI chat, research, attachments, OCR, and document generation | [Web guide](apps/web/README.md) |
+| **Vectra Desktop** (beta) | A native Windows assistant that works with your project folder and what is on your screen | [Desktop guide](vectra-desktop/README.md) |
+
+### Vectra Desktop (beta)
+
+Vectra Desktop is a native Windows app (WPF, .NET 10). It connects to a ChatGPT account, a local GGUF model through llama.cpp, or any OpenAI-compatible server such as vLLM. You can open a project folder, track its changes, capture a window or screen to ask about it, and let the assistant edit text files or run commands, asking for your approval first.
+
+It is an early beta provided as source: build it with `vectra-desktop/src/build.cmd` or open `vectra-desktop/VectraDesktopUI.slnx` in Visual Studio. It lives in its own folder and is released separately from the extension.
 
 ## Local model discovery
 

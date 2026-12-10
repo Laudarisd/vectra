@@ -1,4 +1,4 @@
-// Adapters between Vectra host tools and Deep Agents tools.
+// Beginner guide: Adapters between Vectra host tools and Deep Agents tools.
 import { VectraDeepTool, VectraHostToolExecutor, VectraToolDefinition } from './contracts';
 import { z } from 'zod';
 

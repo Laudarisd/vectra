@@ -1,4 +1,4 @@
-// Beginner guide: Handles c on te xt co ll ec to r responsibilities for Vectra.
+// Beginner guide: Gathers what the model starts from: open files, the active file, diagnostics and project instructions.
 import * as vscode from 'vscode';
 import { AgentMode, WorkspaceContext } from '../types';
 import { getConfig } from '../utils/config';

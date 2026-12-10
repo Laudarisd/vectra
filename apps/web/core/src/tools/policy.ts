@@ -1,4 +1,4 @@
-// Shared tool risk and progress policy.
+// Beginner guide: Shared tool risk and progress policy.
 import { VECTRA_TOOL_DEFINITIONS } from './catalog';
 
 export const VECTRA_WRITE_OR_EXECUTE_TOOL_NAMES = new Set(

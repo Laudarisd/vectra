@@ -1,4 +1,4 @@
-// Extension-specific view of the canonical tool catalog.
+// Beginner guide: Extension-specific view of the canonical tool catalog.
 import { VECTRA_TOOL_DEFINITIONS } from './catalog';
 
 /** Canonical inventory consumed by the VS Code host adapter. Platform code

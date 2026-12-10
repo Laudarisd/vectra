@@ -1,4 +1,4 @@
-// Beginner guide: Handles c on fi g responsibilities for Vectra.
+// Beginner guide: Handles config responsibilities for Vectra.
 // Central limits for document ingestion. Environment overrides remain server-only.
 export const MAX_DOCUMENT_TEXT_CHARS=8_000_000;
 // Whole-document sampling keeps coverage broad; 24 rendered pages keeps peak

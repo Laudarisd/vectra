@@ -1,4 +1,4 @@
-// Beginner guide: Handles l la ma cp pr un ti me responsibilities for Vectra.
+// Beginner guide: Finds local models, starts and stops llama-server for a GGUF file, and reports when it is ready.
 import { ChildProcess, execFile, spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
@@ -63,6 +63,7 @@ export class LlamaCppRuntime implements vscode.Disposable {
   private lastArgsKey = '';
   private ready = false;
   private startupPromise?: Promise<void>;
+  private idleTimer?: ReturnType<typeof setTimeout>;
   private readonly capabilityCache = new Map<string, ReadonlySet<string>>();
   private activePick?: { pick: vscode.QuickPick<DetectedModelItem>; promise: Promise<string | undefined> };
 
@@ -655,6 +656,7 @@ export class LlamaCppRuntime implements vscode.Disposable {
     try {
       await startup;
       this.ready = true;
+      this.unloadWhenIdle(config.llamaCppIdleUnloadMinutes);
       this.output.appendLine(`[Vectra] Local model is ready${mmproj ? ' with multimodal vision' : ''}.`);
     } finally {
       if (this.startupPromise === startup) this.startupPromise = undefined;
@@ -677,7 +679,18 @@ export class LlamaCppRuntime implements vscode.Disposable {
     return flags;
   }
 
+  /** Unload the model after `minutes` without a request so it stops holding RAM/VRAM; the next prompt reloads it. 0 cancels. */
+  unloadWhenIdle(minutes: number): void {
+    clearTimeout(this.idleTimer);
+    if (minutes <= 0 || !this.isRunning) return;
+    this.idleTimer = setTimeout(() => {
+      this.output.appendLine(`[Vectra] Local model idle for ${minutes} min; unloading it to free memory. It reloads on the next prompt.`);
+      void this.stop();
+    }, minutes * 60_000);
+  }
+
   async stop(): Promise<void> {
+    clearTimeout(this.idleTimer);
     const child = this.process;
     this.process = undefined;
     this.currentModelPath = '';
@@ -826,7 +839,7 @@ export class LlamaCppRuntime implements vscode.Disposable {
       const selected = await this.chooseServerExecutable();
       if (selected) return selected;
     }
-    throw new Error('llama-server executable is required to run local GGUF models.');
+    throw new Error('A GGUF model file needs llama-server, the llama.cpp program that runs it, and none was found on this computer. Choose "Install llama.cpp automatically" when asked, or set vectra.llamaCppServerPath to an existing llama-server.');
   }
 
   /**

@@ -1,4 +1,4 @@
-// Shared tool risk and progress policy.
+// Beginner guide: Shared tool risk and progress policy.
 import { VECTRA_TOOL_DEFINITIONS } from './catalog';
 
 export const VECTRA_WRITE_OR_EXECUTE_TOOL_NAMES = new Set(
@@ -70,7 +70,8 @@ export function describeVectraToolResult(
   if (result.proposalIds.length) return `Ready for review · ${label}${targetWithLines ? ` · ${targetWithLines}` : ''} · ${result.proposalIds.length} change${result.proposalIds.length === 1 ? '' : 's'}`;
   if (result.effect === 'workspace') return `Applied · ${label}${targetWithLines ? ` · ${targetWithLines}` : ''}`;
   const count = result.observation.match(/\b(\d+)\s+(files?|matches?|results?|diagnostics?|lines?)\b/i);
-  const firstLine = short(result.observation.split(/\r?\n/, 1)[0].replace(/^(?:RESULT|OK):?\s*/i, ''));
+  // An observation opens with an "ACTION {...}" echo of the call; the outcome is what follows it.
+  const firstLine = short(result.observation.replace(/^ACTION [^\n]*\r?\n/, '').split(/\r?\n/, 1)[0].replace(/^(?:RESULT|OK):?\s*/i, ''));
   return `Completed · ${label}${text(input.path) ? ` · ${text(input.path)}` : ''}${count ? ` · ${count[1]} ${count[2].toLowerCase()}` : ''}${firstLine ? ` · ${firstLine}` : ''}`;
 }
 

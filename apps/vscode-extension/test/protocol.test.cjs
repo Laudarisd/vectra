@@ -1,7 +1,6 @@
-// Beginner guide: Checks that protocol behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseAgentEnvelope, buildChatSystemPrompt, buildSystemPrompt } = require('../build/agent/protocol.js');
+const { parseAgentEnvelope, buildChatSystemPrompt, buildSystemPrompt } = require('../build/AgentManagement/protocol.js');
 
 test('parses a valid action envelope', () => {
   const parsed = parseAgentEnvelope('{"message":"reading","actions":[{"type":"read_file","path":"src/a.ts"}],"done":false}');
@@ -30,7 +29,7 @@ test('parses professional create/run actions', () => {
 });
 
 test('agent prompt explicitly permits creating a new language file in workspace', () => {
-  const { buildSystemPrompt } = require('../build/agent/protocol.js');
+  const { buildSystemPrompt } = require('../build/AgentManagement/protocol.js');
   const prompt = buildSystemPrompt('agent');
   assert.match(prompt, /may create new files/i);
   assert.match(prompt, /repository does not need to already use that language/i);

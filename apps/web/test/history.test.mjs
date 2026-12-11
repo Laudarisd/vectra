@@ -1,10 +1,9 @@
-// Beginner guide: Checks that history behavior stays correct as the project changes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { ChatHistoryStore } from '../server/services/history.mjs';
+import { ChatHistoryStore } from '../server/ChatHistory/history.mjs';
 
 test('SQLite history creates, updates, lists, and deletes conversations', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'vectra-history-'));

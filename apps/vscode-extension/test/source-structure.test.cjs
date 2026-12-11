@@ -5,22 +5,28 @@ const path = require('node:path');
 
 const SOURCE = path.join(__dirname, '..', 'src');
 
-test('extension source uses one folder for each agent domain', () => {
-  assert.equal(fs.existsSync(path.join(SOURCE, 'core')), false, 'src/core must not be reintroduced');
+// Every source file lives in a folder named for what it does; only the two entry points sit at the top.
+const FOLDERS = [
+  'AgentManagement', 'AgentWorktrees', 'ChangeReview', 'ChatGPTSignIn', 'ChatInterface', 'ContextAndTokens', 'DocumentHandling',
+  'DownloadModels', 'FileNavigation', 'HardwareDetection', 'LocalModelRuntime', 'LocalModelSelection', 'MemoryManagement',
+  'ModelProviders', 'PlansAndTodos', 'Settings', 'SharedUtilities', 'ToolCollections', 'TypingSuggestions', 'WorkspaceAccess'
+];
+
+test('extension source is grouped into folders named for what they do', () => {
+  const entries = fs.readdirSync(SOURCE, { withFileTypes: true });
+  assert.deepEqual(entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort(), [...FOLDERS].sort());
+  assert.deepEqual(entries.filter((entry) => entry.isFile()).map((entry) => entry.name).sort(), ['extension.ts', 'index.ts'], 'only the entry points sit at the top level');
   for (const relative of [
-    'agent/DeepAgentRuntime.ts',
-    'agent/AgentSession.ts',
-    'agent/ModelTextStream.ts',
-    'tools/catalog.ts',
-    'tools/extensionTools.ts',
-    'tools/webToolFactory.ts',
-    'tools/web/liveWeb.ts',
-    'documents/types.ts',
-    'models/discovery.ts'
+    'AgentManagement/DeepAgentRuntime.ts',
+    'AgentManagement/AgentSession.ts',
+    'AgentManagement/ModelTextStream.ts',
+    'ToolCollections/catalog.ts',
+    'ToolCollections/extensionTools.ts',
+    'ToolCollections/webToolFactory.ts',
+    'ToolCollections/Web/liveWeb.ts',
+    'DocumentHandling/types.ts',
+    'LocalModelSelection/discovery.ts'
   ]) {
-    assert.equal(fs.existsSync(path.join(SOURCE, relative)), true, `expected unified source file: ${relative}`);
+    assert.equal(fs.existsSync(path.join(SOURCE, relative)), true, `expected source file: ${relative}`);
   }
-  assert.equal(fs.existsSync(path.join(SOURCE, 'tools', 'extension')), false, 'tools/extension must stay flattened');
-  assert.equal(fs.existsSync(path.join(SOURCE, 'tools', 'web', 'index.ts')), false, 'tools/web/index.ts must stay flattened');
-  assert.equal(fs.existsSync(path.join(SOURCE, 'agent', 'runtime')), false, 'agent/runtime must stay flattened');
 });

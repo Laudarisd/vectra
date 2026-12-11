@@ -1,5 +1,4 @@
 <!doctype html>
-<!-- Beginner guide: Defines the initial page structure that Vectra Web enhances with JavaScript. -->
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -133,6 +132,17 @@
       </div>
     </section>
 
+    <section class="local-dialog-section limits-section">
+      <label for="contextTokens">Context size (tokens)
+        <input id="contextTokens" type="number" min="2000" max="2000000" step="1000" value="200000" />
+      </label>
+      <div id="contextSupport" class="settings-hint" role="status">How much text Vectra may send to the model in one request.</div>
+      <label for="uploadMegabytes">Largest upload per file (MB)
+        <input id="uploadMegabytes" type="number" min="1" max="150" step="1" value="30" />
+      </label>
+      <div class="settings-hint">Applies to PDFs, images and documents. Reading a large file in full also needs a large enough context size.</div>
+    </section>
+
     <div class="settings-actions settings-footer">
       <div class="settings-test-group"><button id="settingsTestConnection" type="button" class="ghost">Test</button><span id="localDialogStatus" class="status-dot"></span><strong id="localDialogStatusText" class="settings-connection-status" data-status="stopped">Stopped</strong></div>
       <div class="settings-save-group"><button value="cancel" class="ghost">Close</button><button id="saveSettings" type="button" class="primary">Save</button></div>
@@ -147,7 +157,8 @@
   </form>
 </dialog>
 
+<script src="/js/limits-settings.js"></script>
 <script src="/js/editor-suggestions.js"></script>
-<script src="/js/app.js"></script>
+<script type="module" src="/js/app.js"></script>
 </body>
 </html>

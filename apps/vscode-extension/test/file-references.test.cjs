@@ -1,8 +1,7 @@
-// Beginner guide: Checks that file and line mentions in an answer are found and turned into links.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { asksForLocation, findFileReferences, firstLineReference } = require('../build/navigation/fileReferences.js');
+const { asksForLocation, findFileReferences, firstLineReference } = require('../build/FileNavigation/fileReferences.js');
 
 test('file mentions are found with their lines in every common spelling', () => {
   assert.deepEqual(findFileReferences('See src/app.py:12 and utils.ts:3-9.'), [

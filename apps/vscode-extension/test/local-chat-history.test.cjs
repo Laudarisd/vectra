@@ -1,10 +1,9 @@
-// Beginner guide: Checks that local chat history behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { LocalChatHistory } = require('../build/history/LocalChatHistory.js');
+const { LocalChatHistory } = require('../build/ChatInterface/LocalChatHistory.js');
 
 test('local chat history saves, lists, opens, and deletes conversations', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vectra-history-'));
@@ -22,7 +21,7 @@ test('local chat history saves, lists, opens, and deletes conversations', () => 
 });
 
 test('extension archives a reloaded chat and starts with an empty session', () => {
-  const source = fs.readFileSync('src/ui/ChatViewProvider.ts', 'utf8');
+  const source = fs.readFileSync('src/ChatInterface/ChatViewProvider.ts', 'utf8');
   assert.match(source, /if \(Array\.isArray\(saved\) && saved\.length\) this\.history\.save/);
   assert.match(source, /messages: \[\]/);
   assert.match(source, /history: this\.history\.list\(\)/);

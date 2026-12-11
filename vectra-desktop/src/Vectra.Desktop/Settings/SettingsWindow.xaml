@@ -1,0 +1,92 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Vectra.Desktop.SettingsWindow" Title="Settings - VectraDesktopUI" Icon="/Assets/Vectra.ico" Width="730" Height="760" MinHeight="480" WindowStartupLocation="CenterOwner" Background="White" FontFamily="Segoe UI" FontSize="14">
+  <DockPanel Margin="24">
+    <StackPanel DockPanel.Dock="Top">
+      <TextBlock Text="Settings" FontSize="26" FontWeight="SemiBold"/>
+      <TextBlock Text="Choose how Vectra thinks and works." Foreground="#64748B" Margin="0,5,0,18"/>
+    </StackPanel>
+    <Button DockPanel.Dock="Bottom" Content="Save and connect" Click="Save" HorizontalAlignment="Right" Background="#253B72" Foreground="White" Margin="0,12,0,0"/>
+    <TabControl>
+      <TabItem Header="AI connection">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="16">
+            <TextBlock Text="Where should the AI run?" FontSize="18" FontWeight="SemiBold"/>
+            <ComboBox x:Name="ProviderBox" SelectionChanged="ProviderChanged" Margin="0,10">
+              <ComboBoxItem Content="ChatGPT account (Codex)"/>
+              <ComboBoxItem Content="Local model (on this PC)"/>
+              <ComboBoxItem Content="Remote model (vLLM server)"/>
+            </ComboBox>
+            <StackPanel x:Name="AccountPanel">
+              <TextBlock x:Name="AccountText" Margin="0,8"/>
+              <TextBlock Text="Use your ChatGPT subscription. No API key or model selection. Codex usage limits apply." Foreground="#64748B"/>
+              <TextBlock Text="Codex engine" FontWeight="SemiBold" Margin="0,12,0,4"/>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Browse" Click="Browse"/>
+                <TextBox x:Name="PathBox"/>
+              </DockPanel>
+              <Button Content="Download official Codex engine" Click="OpenReleases"/>
+              <Button Content="Continue with ChatGPT" Click="Login" Background="#253B72" Foreground="White"/>
+              <WrapPanel>
+                <Button Content="Cancel sign-in" Click="CancelLogin"/>
+                <Button Content="Sign out" Click="Logout"/>
+              </WrapPanel>
+            </StackPanel>
+            <StackPanel x:Name="LocalPanel" Visibility="Collapsed">
+              <TextBlock Text="Run a GGUF model on your own computer. No ChatGPT usage. Requires compatible RAM/VRAM and llama.cpp." Foreground="#64748B"/>
+              <TextBlock Text="Model file (.gguf)" FontWeight="SemiBold" Margin="0,12,0,4"/>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Choose model" Click="BrowseModel"/>
+                <TextBox x:Name="ModelPathBox"/>
+              </DockPanel>
+              <TextBlock Text="Local runtime (llama-server.exe)" FontWeight="SemiBold" Margin="0,12,0,4"/>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseRuntime"/>
+                <TextBox x:Name="RuntimeBox"/>
+              </DockPanel>
+              <Button Content="Download llama.cpp runtime" Click="OpenRuntime"/>
+              <TextBlock Text="GPU layers (0 = CPU)"/>
+              <TextBox x:Name="GpuBox"/>
+              <TextBlock Text="Context size (tokens)" Margin="0,8,0,0"/>
+              <TextBox x:Name="ContextBox"/>
+              <TextBlock Text="Vision projector (.gguf, optional for image-capable models)" Margin="0,8,0,0"/>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseProjector"/>
+                <TextBox x:Name="ProjectorBox"/>
+              </DockPanel>
+            </StackPanel>
+            <StackPanel x:Name="RemotePanel" Visibility="Collapsed">
+              <TextBlock Text="Connect to your own OpenAI-compatible server. This does not use your ChatGPT allowance." Foreground="#64748B"/>
+              <TextBlock Text="Server URL" FontWeight="SemiBold" Margin="0,12,0,4"/>
+              <TextBox x:Name="EndpointBox"/>
+              <TextBlock Text="Model name" FontWeight="SemiBold" Margin="0,12,0,4"/>
+              <ComboBox x:Name="RemoteModelBox" IsEditable="True"/>
+              <TextBlock Text="Server access key (optional, kept only for this app session)" Margin="0,12,0,4"/>
+              <PasswordBox x:Name="TokenBox" Padding="8"/>
+              <TextBlock Text="HTTP is not encrypted. Use HTTPS or a trusted VPN for sensitive files and screens." Foreground="#9A3412" Margin="0,8"/>
+              <Button Content="Test connection / load models" Click="TestRemote"/>
+              <TextBlock x:Name="TestStatus" Foreground="#64748B"/>
+            </StackPanel>
+            <CheckBox x:Name="VisionBox" Content="This model supports images and screenshots" Margin="0,14" Visibility="Collapsed"/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Privacy">
+        <StackPanel Margin="16">
+          <TextBlock Text="One automatic permission mode" FontSize="18" FontWeight="SemiBold"/>
+          <TextBlock Text="Ask naturally. Vectra reads the selected workspace and requests approval when needed. Codex can write inside its workspace sandbox; other engines ask before each write or command. A terminal command can access other files with your Windows permissions. Review screenshots before sharing." Margin="0,12"/>
+          <Button Content="Open Vectra local data folder" Click="OpenData"/>
+          <TextBlock Text="Conversations and captures are stored locally. Remote models receive the context needed for the task." Foreground="#64748B"/>
+        </StackPanel>
+      </TabItem>
+      <TabItem Header="About">
+        <StackPanel Margin="16">
+          <Image Source="/Assets/VectraLogo.png" Width="76" Height="76" HorizontalAlignment="Left"/>
+          <TextBlock Text="VectraDesktopUI" FontSize="24" FontWeight="SemiBold" Margin="0,12,0,4"/>
+          <TextBlock Text="Beta version 0.0.1" FontSize="16"/>
+          <TextBlock Text="Your workspace, understood." Margin="0,12"/>
+          <TextBlock Text="Windows desktop assistant - ChatGPT, local GGUF and remote vLLM. Not affiliated with OpenAI or Anthropic." Foreground="#64748B"/>
+          <Button Content="Vectra GitHub repository" Click="OpenRepository" HorizontalAlignment="Left" Margin="0,16,0,0"/>
+        </StackPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

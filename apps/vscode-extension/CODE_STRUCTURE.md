@@ -1,33 +1,30 @@
 # Vectra Code Structure
 
-The repository contains two independent products:
+The repository contains these products:
 
 ```text
 docs/assets/                 Documentation images
-tools/                       Repository maintenance scripts
 apps/vscode-extension/       VS Code extension
 apps/web/                    Browser application
+vectra-desktop/              Windows desktop application
+vectra_gitio/                Landing page assets
 ```
 
 ## VS Code extension
 
 ```text
 apps/vscode-extension/
-|-- src/
-|   |-- agent/               Orchestration, runtime, sessions, and host dispatch
-|   |-- documents/           Attachment parsing, contracts, and document codecs
-|   |-- models/              Model discovery, runtime policy, catalog, and downloads
-|   |-- providers/           Cloud and local provider clients
-|   |-- runtime/llama/       llama.cpp process and launch policy
-|   |-- state/               Plan and todo session state
-|   |-- tools/               Tool contracts, catalogs, policy, and implementations
-|   |-- ui/                  VS Code webview provider
-|   |-- workspace/           Guarded workspace, Git, and command operations
-|   `-- extension.ts         Extension composition root
+|-- src/                     One folder per job; see ARCHITECTURE.md for the full table
+|   |-- AgentManagement/     Running a request: controller, runtime, sessions, prompts
+|   |-- ToolCollections/     Every tool the agent can call
+|   |-- ModelProviders/      One client per model service
+|   |-- ...                  17 more folders, each named for what it does
+|   |-- extension.ts         Extension composition root
+|   `-- index.ts             Exports used by tests
 |-- media/                   Extension webview assets
 |-- scripts/                 Build and release checks
 |-- dist/extension.js        Single bundled Marketplace runtime
-`-- test/                    Extension and core tests
+`-- test/                    Extension tests
 ```
 
 `build/` is ignored intermediate test output. VS Code requires the JavaScript entry point declared by `main`; TypeScript source is not included in the VSIX.
@@ -37,9 +34,9 @@ apps/vscode-extension/
 ```text
 apps/web/
 |-- core/
-|   `-- src/                 Web-owned agent runtime and contracts
+|   `-- src/                 Web-owned agent runtime, in the same folder names as the Extension
 |-- public/                  Browser client, HTML, and styles
-|-- server/                  HTTP API and product services
+|-- server/                  server.mjs plus one folder per job
 |-- scripts/build.mjs        Web build
 `-- test/                    Web and core tests
 ```

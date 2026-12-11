@@ -1,9 +1,8 @@
-// Beginner guide: Checks that chat tools behavior stays correct as the project changes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { buildPdf } from '../server/services/documents.mjs';
+import { buildPdf } from '../server/DocumentHandling/documents.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -20,7 +19,7 @@ test('normal request completion does not cancel ongoing web work', async()=>{
 });
 
 test('saved artifacts can be reopened in the universal preview viewer', async()=>{
-  const source=await readFile(new URL('../public/js/app.js',import.meta.url),'utf8');
+  const source=(await Promise.all(['file-viewer.js','chat-messages.js'].map(name=>readFile(new URL(`../public/js/${name}`,import.meta.url),'utf8')))).join('\n');
   assert.match(source,/function openArtifactViewer\(artifact\)/);
   assert.match(source,/view\.textContent='Preview'/);
   assert.match(source,/openArtifactViewer\(artifact\)/);

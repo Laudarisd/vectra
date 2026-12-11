@@ -1,13 +1,17 @@
-using System.Threading;
 using System.Windows;
 
 namespace Vectra.Desktop;
 
+// Application start-up: allows one running copy and opens the main window.
 public partial class App : Application
 {
+    // A named Windows lock that only one running copy of the app can hold.
     private Mutex? instanceLock;
+
+    // True when this copy holds the lock.
     private bool ownsLock;
 
+    // Open the main window, or exit if the app is already running.
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -31,9 +35,11 @@ public partial class App : Application
         }
     }
 
+    // Release the single-instance lock when the app closes.
     protected override void OnExit(ExitEventArgs e)
     {
-        if (ownsLock) instanceLock?.ReleaseMutex();
+        if (ownsLock)
+            instanceLock?.ReleaseMutex();
         instanceLock?.Dispose();
         base.OnExit(e);
     }

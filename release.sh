@@ -14,8 +14,8 @@
 # the next patch number instead.
 set -euo pipefail
 
-VERSION="1.2.15"
-MESSAGE="feat: typing suggestions, parallel agents, and in-file review"
+VERSION="1.2.16"
+MESSAGE="fix: load the right local model, direct rename/move/copy, better typing suggestions"
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 EXT="$ROOT/apps/vscode-extension"

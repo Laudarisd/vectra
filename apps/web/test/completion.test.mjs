@@ -1,7 +1,6 @@
-// Beginner guide: Checks the typing-suggestion rules shared by the web editor panel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanCompletion, completionPrompt, shouldSuggest } from '../server/services/completion.mjs';
+import { cleanCompletion, completionPrompt, shouldSuggest } from '../server/TypingSuggestions/completion.mjs';
 
 test('a suggestion is requested only where the user is writing something new', () => {
   assert.equal(shouldSuggest('', '', '# Define function for cnn architecture'), true, 'a fresh line under a comment');
@@ -21,7 +20,7 @@ test('a model reply is cleaned into text that can be inserted as it is', () => {
 });
 
 test('a suggestion never repeats what the file already says', async () => {
-  const { removeRepeats } = await import('../server/services/completion.mjs');
+  const { removeRepeats } = await import('../server/TypingSuggestions/completion.mjs');
   const prefix = 'import torch\n\n# Load a graph dataset from a json file\n';
   const suffix = '\nclass SimpleGNN:\n    def forward(self, x):\n        x = self.conv1(x)\n        x = F.relu(x)\n        return x\n';
   assert.equal(removeRepeats('# Load a graph dataset from a json file\ndef load(path):\n    return 1', prefix, suffix), 'def load(path):\n    return 1');

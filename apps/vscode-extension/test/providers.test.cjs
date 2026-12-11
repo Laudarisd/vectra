@@ -1,8 +1,7 @@
-// Beginner guide: Checks that providers behavior stays correct as the project changes.
 const test=require('node:test');const assert=require('node:assert/strict');const http=require('node:http');
-const{OpenAIProvider}=require('../build/providers/OpenAIProvider.js');const{AnthropicProvider}=require('../build/providers/AnthropicProvider.js');const{GeminiProvider}=require('../build/providers/GeminiProvider.js');const{OllamaProvider}=require('../build/providers/OllamaProvider.js');const{OpenAICompatibleProvider}=require('../build/providers/OpenAICompatibleProvider.js');
-const{LlamaCppProvider}=require('../build/providers/LlamaCppProvider.js');
-const{ChatGPTProvider,preferredChatGPTModel}=require('../build/providers/ChatGPTProvider.js');
+const{OpenAIProvider}=require('../build/ModelProviders/OpenAIProvider.js');const{AnthropicProvider}=require('../build/ModelProviders/AnthropicProvider.js');const{GeminiProvider}=require('../build/ModelProviders/GeminiProvider.js');const{OllamaProvider}=require('../build/ModelProviders/OllamaProvider.js');const{OpenAICompatibleProvider}=require('../build/ModelProviders/OpenAICompatibleProvider.js');
+const{LlamaCppProvider}=require('../build/ModelProviders/LlamaCppProvider.js');
+const{ChatGPTProvider,preferredChatGPTModel}=require('../build/ModelProviders/ChatGPTProvider.js');
 async function withServer(handler,run){const server=http.createServer(async(req,res)=>{let body='';for await(const chunk of req)body+=chunk;const payload=body?JSON.parse(body):undefined;const result=await handler(req,payload);res.statusCode=result.status||200;res.setHeader('content-type','application/json');res.end(JSON.stringify(result.body))});await new Promise(r=>server.listen(0,'127.0.0.1',r));const{port}=server.address();try{await run(`http://127.0.0.1:${port}`)}finally{await new Promise(r=>server.close(r))}}
 const request={systemPrompt:'system',userPrompt:'user',model:'model-x',attachments:[{id:'1',name:'a.txt',mime:'text/plain',size:3,kind:'text',text:'abc'}]};
 test('ChatGPT provider uses plan OAuth, required Responses privacy flags, streaming, and account models',async()=>{

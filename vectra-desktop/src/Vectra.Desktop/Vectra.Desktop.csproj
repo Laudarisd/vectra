@@ -8,13 +8,13 @@
     <Product>VectraDesktopUI</Product>
     <Description>Context-aware Windows workspace assistant</Description>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Vectra.ico</ApplicationIcon>
+    <ApplicationIcon>Assets/Vectra.ico</ApplicationIcon>
     <OutputPath>../bin/$(Configuration)/</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <Resource Include="VectraLogo.png"/>
-    <Resource Include="Vectra.ico"/>
+    <Resource Include="Assets/VectraLogo.png"/>
+    <Resource Include="Assets/Vectra.ico"/>
     <ProjectReference Include="../Vectra.Core/Vectra.Core.csproj"/>
     <ProjectReference Include="../Vectra.Codex/Vectra.Codex.csproj"/>
     <ProjectReference Include="../Vectra.Windows/Vectra.Windows.csproj"/>

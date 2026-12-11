@@ -1,9 +1,8 @@
-// Beginner guide: Checks that documents behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildDocx, buildPdf } = require('../build/documents/DocumentCodec.js');
-const { extractDocxTextFromBuffer, extractPdfTextFromBuffer, formatPdfPages, selectPdfPages } = require('../build/documents/DocumentExtractor.js');
-const { parseAttachmentBytes } = require('../build/documents/AttachmentParser.js');
+const { buildDocx, buildPdf } = require('../build/DocumentHandling/DocumentCodec.js');
+const { extractDocxTextFromBuffer, extractPdfTextFromBuffer, formatPdfPages, selectPdfPages } = require('../build/DocumentHandling/DocumentExtractor.js');
+const { parseAttachmentBytes } = require('../build/DocumentHandling/AttachmentParser.js');
 
 test('Vectra creates a DOCX that can be parsed back into text', async () => {
   const bytes = buildDocx('# Summary\nHello Vectra document.\nSecond paragraph.', 'Demo');

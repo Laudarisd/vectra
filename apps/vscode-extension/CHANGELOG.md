@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.16
+
+- **The right local model.** Starting a model while another model server was already using the same port left Vectra talking to the old one. Vectra now starts on a free port, and the work log names the model that is really loaded.
+- **Rename, move and copy.** A plain request such as "rename a.py to b.py" or "move utils.py into the helpers folder" is carried out directly, instead of depending on the model to call the tool. A claimed rename that did not happen is no longer reported as done.
+- **Typing suggestions follow your comment.** The comment above the cursor is passed to the model as the task, and a suggestion no longer repeats that comment, even reworded, or answers with comments only.
+- **Limits you choose.** Settings now has a context size (in tokens) and a largest upload size (in MB), starting at Claude's defaults of 200,000 tokens and 30 MB. Next to it, Vectra shows how many tokens the selected model supports and how many it will actually send.
+- **Small models adjust by themselves.** Vectra reads the model's real context window and sizes each request to fit. A model too small for the tools still gets a direct answer or a single-file edit, and a "too long" rejection is retried with a shorter request instead of being shown as an error. Vectra Web does the same.
+- **Calmer indicator.** While a suggestion is being written only the "Suggestions on" label blinks; the Vectra logo stays still.
+
 ## 1.2.15
 
 - **Typing suggestions.** In Agent mode, pause while typing or write a comment and press Enter: Vectra suggests the code or text as grey ghost text, and Tab inserts it. Suggestions use a fast model, stay short, and never repeat lines the file already has.

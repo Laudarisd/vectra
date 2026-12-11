@@ -1,4 +1,3 @@
-/* Beginner guide: Defines the visual layout, colors, spacing, and responsive behavior for this interface. */
 :root{
   --fg:#ececec;--fg-muted:#9a9a9a;--fg-faint:#777777;
   --bg:#212121;--bg-rgb:33,33,33;--bg-sidebar:#171717;
@@ -33,6 +32,7 @@ button,input,select,textarea{font:inherit}
 .viewer-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:8px}.viewer-note{flex:1;min-width:0;font-size:12px;opacity:.7}
 .viewer-editor{display:block;width:100%;min-height:calc(100vh - 190px);padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--fg);font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical;tab-size:2;white-space:pre;overflow:auto}
 .viewer-editor:focus-visible{outline:2px solid var(--accent,#4f46e5);outline-offset:1px}.viewer-editor[hidden],.viewer-markdown[hidden]{display:none}
+.limits-section input[type=number]{width:100%;margin-top:6px}
 .viewer-suggestion{margin-top:8px;border:1px dashed var(--border);border-radius:8px;background:var(--bg)}.viewer-suggestion[hidden]{display:none}
 .viewer-suggestion-hint{display:block;padding:6px 12px;border-bottom:1px dashed var(--border);font-size:11.5px;opacity:.7}
 .viewer-suggestion pre{margin:0;padding:10px 12px;max-height:220px;overflow:auto;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;opacity:.75;white-space:pre}

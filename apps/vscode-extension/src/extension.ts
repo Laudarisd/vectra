@@ -1,31 +1,33 @@
-// Beginner guide: Starts the extension: creates its services and registers every command.
 import * as vscode from 'vscode';
-import { AgentController } from './agent/AgentController';
-import { ProviderManager } from './providers/ProviderManager';
-import { ContextCollector } from './workspace/ContextCollector';
-import { DIFF_SCHEME, DiffContentProvider } from './workspace/DiffContentProvider';
-import { InlineReview } from './review/InlineReview';
-import { InlineSuggestions } from './completion/InlineSuggestions';
-import { SUGGESTION_BLOCKED_COMMAND, SUGGESTION_STATUS_COMMAND, SUGGESTION_WORKING_COMMAND, SuggestionStatus } from './completion/SuggestionStatus';
-import { completionModel } from './completion/completionText';
-import { EditProposalManager } from './workspace/EditProposalManager';
-import { PlanManager } from './state/PlanManager';
-import { TodoManager } from './state/TodoManager';
-import { LocalCredentialStore } from './providers/LocalCredentialStore';
-import { LlamaCppRuntime } from './runtime/llama/LlamaCppRuntime';
-import { WorkspaceTools } from './workspace/WorkspaceTools';
-import { CommandRunner } from './workspace/CommandRunner';
-import { AttachmentService } from './documents/AttachmentService';
-import { ChatViewProvider } from './ui/ChatViewProvider';
-import { ModelInfo, ProviderId } from './types';
-import { getConfig, updateModel, updateOpenAICompatibleAllowInsecureTls, updateOpenAICompatibleBaseUrl, updateProvider } from './utils/config';
-import { LocalChatHistory } from './history/LocalChatHistory';
-import { ChatGPTAuthManager } from './auth/chatgpt';
-import { preferredChatGPTModel } from './providers/ChatGPTProvider';
+import { AgentController } from './AgentManagement/AgentController';
+import { ProviderManager } from './ModelProviders/ProviderManager';
+import { ContextCollector } from './WorkspaceAccess/ContextCollector';
+import { DIFF_SCHEME, DiffContentProvider } from './ChangeReview/DiffContentProvider';
+import { InlineReview } from './ChangeReview/InlineReview';
+import { InlineSuggestions } from './TypingSuggestions/InlineSuggestions';
+import { SUGGESTION_BLOCKED_COMMAND, SUGGESTION_STATUS_COMMAND, SUGGESTION_WORKING_COMMAND, SuggestionStatus } from './TypingSuggestions/SuggestionStatus';
+import { completionModel } from './TypingSuggestions/completionText';
+import { EditProposalManager } from './ChangeReview/EditProposalManager';
+import { PlanManager } from './PlansAndTodos/PlanManager';
+import { TodoManager } from './PlansAndTodos/TodoManager';
+import { LocalCredentialStore } from './ModelProviders/LocalCredentialStore';
+import { LlamaCppRuntime } from './LocalModelRuntime/LlamaCppRuntime';
+import { WorkspaceTools } from './WorkspaceAccess/WorkspaceTools';
+import { CommandRunner } from './WorkspaceAccess/CommandRunner';
+import { AttachmentService } from './DocumentHandling/AttachmentService';
+import { ChatViewProvider } from './ChatInterface/ChatViewProvider';
+import { ModelInfo, ProviderId } from './SharedUtilities/types';
+import { getConfig, updateModel, updateOpenAICompatibleAllowInsecureTls, updateOpenAICompatibleBaseUrl, updateProvider } from './Settings/config';
+import { LocalChatHistory } from './ChatInterface/LocalChatHistory';
+import { ChatGPTAuthManager } from './ChatGPTSignIn';
+import { preferredChatGPTModel } from './ModelProviders/ChatGPTProvider';
 
+/** The local llama.cpp runtime, kept here so deactivate() can stop it. */
 let localLlama: LlamaCppRuntime | undefined;
+/** The "Vectra" log channel shown in VS Code's Output panel. */
 let extensionOutput: vscode.OutputChannel | undefined;
 
+/** Called by VS Code when the extension starts; sets up logging and reports any startup failure. */
 export function activate(context: vscode.ExtensionContext): void {
   extensionOutput = vscode.window.createOutputChannel('Vectra');
   context.subscriptions.push(extensionOutput);
@@ -44,7 +46,9 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 }
 
+/** Builds every service, the chat view and the status bar button, then registers all commands. */
 function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
+  // Create the services the extension is built from and wire them together.
   const credentials = new LocalCredentialStore();
   const chatgpt = new ChatGPTAuthManager(context);
   const history = new LocalChatHistory();
@@ -74,6 +78,7 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
     String(context.extension.packageJSON.version ?? '')
   );
 
+  // Status bar button that opens the chat panel.
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   status.text = '$(sparkle) Vectra';
   status.tooltip = 'Open Vectra AI coding agent';
@@ -93,6 +98,7 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
     return undefined;
   }, (state, detail) => chat.showSuggestionState(state, detail));
   chat.onModeChanged = () => suggestionStatus.refresh();
+  // Register the typing-suggestion provider, its toolbar commands, and the events that refresh its status.
   context.subscriptions.push(
     suggestionStatus,
     vscode.workspace.onDidChangeConfiguration((event) => { if (event.affectsConfiguration('vectra')) suggestionStatus.refresh(); }),
@@ -103,11 +109,13 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
     vscode.commands.registerCommand(SUGGESTION_STATUS_COMMAND, async () => {
       suggestionStatus.refresh();
       const reason = suggestionStatus.reason;
+      // With no model chosen, offer to pick one instead of only explaining.
       if (reason === 'no model is selected') {
         const pick = await vscode.window.showWarningMessage('Vectra typing suggestions need a model. None is selected for the current connection.', 'Select model');
         if (pick) await vscode.commands.executeCommand('vectra.selectModel');
         return;
       }
+      // Otherwise explain the current state and offer a button to turn suggestions on or off.
       const detail = reason
         ? `Typing suggestions are not available: ${reason}.`
         : `Typing suggestions are on, using ${completionModel(getConfig())}. Pause while typing, or write a comment and press Enter; Tab accepts.`;
@@ -118,7 +126,9 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
       }
     })
   );
+  // In-editor review of proposed changes; the chat refreshes whenever one is accepted or rejected.
   context.subscriptions.push(new InlineReview(patches, () => getConfig().inlineReview), patches.onDidChange(() => void chat.refresh()));
+  // Register the chat view, the diff provider, every Vectra command, and the settings and trust listeners.
   context.subscriptions.push(
     localLlama,
     commands,
@@ -137,6 +147,7 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
       await chat.attachFiles();
     }),
     vscode.commands.registerCommand('vectra.selectMmproj', async () => {
+      // Choose a vision projector (mmproj) file, then restart the local model so it can read images.
       if (!requireTrustedWorkspace('select a local vision projector')) return;
       try {
         const projector = await localLlama!.selectMmproj();
@@ -148,6 +159,7 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
       } catch (error) { void vscode.window.showErrorMessage(`Vectra mmproj failed: ${messageOf(error)}`); }
     }),
     vscode.commands.registerCommand('vectra.selectLocalModel', async () => {
+      // Let the user pick a GGUF model file from disk and start it.
       if (!requireTrustedWorkspace('launch a local model')) return;
       try {
         const modelId = await localLlama!.chooseLocalModel();
@@ -161,6 +173,7 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
       }
     }),
     vscode.commands.registerCommand('vectra.downloadModel', async () => {
+      // Download a model file, then select and start it.
       if (!requireTrustedWorkspace('download a local model')) return;
       try {
         const modelId = await localLlama!.downloadAndSelectModel();
@@ -192,6 +205,7 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
         placeHolder: `Current: ${getConfig().provider}`
       });
       if (!picked) return;
+      // Switching provider clears the model, because model names differ between providers.
       await updateProvider(picked.id);
       await updateModel('');
       await chat.refresh();
@@ -201,6 +215,7 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
     }),
     vscode.commands.registerCommand('vectra.testConnection', async () => {
       try {
+        // A local model has to be running before its connection can be tested.
         if (getConfig().provider === 'llamaCpp' && !localLlama!.isReady) {
           if (!requireTrustedWorkspace('launch a local model')) return;
           const started = await localLlama!.startConfiguredModel();
@@ -219,6 +234,7 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
       await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:laudarisd.vectra-ai');
     }),
     vscode.commands.registerCommand('vectra.supportDeveloper', async () => {
+      // Open the configured support link, but only when it is a valid HTTPS URL.
       const url = getConfig().supportDeveloperUrl.trim();
       if (!url) {
         void vscode.window.showInformationMessage('No developer support URL is configured. Set vectra.supportDeveloperUrl first.');
@@ -235,6 +251,7 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
       output.appendLine('[Vectra] Workspace trust granted.');
       void chat.refresh();
+      // Now that the workspace is trusted, start the configured local model if it is not running yet.
       if (getConfig().provider === 'llamaCpp' && getConfig().localModelPath && !localLlama!.isRunning) {
         void localLlama!.startConfiguredModel().then(() => chat.refresh()).catch((error) => {
           output.appendLine(`[Vectra] Local model did not auto-start after trust: ${messageOf(error)}`);
@@ -271,11 +288,13 @@ function activateVectra(context: vscode.ExtensionContext, output: vscode.OutputC
   }
 }
 
+/** Called by VS Code on shutdown; stops the local model process. */
 export function deactivate(): void {
   extensionOutput?.appendLine('[Vectra] Deactivating.');
   void localLlama?.stop();
 }
 
+/** Returns true in a trusted workspace; otherwise asks the user to trust it and returns false. */
 function requireTrustedWorkspace(action: string): boolean {
   if (vscode.workspace.isTrusted) return true;
   // Modal on purpose: a toast here is invisible when notifications are silenced,
@@ -286,11 +305,13 @@ function requireTrustedWorkspace(action: string): boolean {
   return false;
 }
 
+/** Walks the user through picking an API provider, entering its key, and choosing a model. */
 async function configureCloudProvider(
   credentials: LocalCredentialStore,
   providers: ProviderManager,
   chat: ChatViewProvider
 ): Promise<void> {
+  // Step 1: choose which API provider to set up.
   const cloudItems: Array<vscode.QuickPickItem & { id: ProviderId }> = [
     { id: 'openai', label: 'OpenAI', description: 'Use your OpenAI API key' },
     { id: 'anthropic', label: 'Anthropic / Claude', description: 'Use your Anthropic API key' },
@@ -304,6 +325,7 @@ async function configureCloudProvider(
   });
   if (!picked) return;
 
+  // Step 2: ask for the API key, pre-filled with any key already saved.
   const existing = await credentials.get(picked.id);
   const key = await vscode.window.showInputBox({
     title: `Vectra: ${picked.label} API key`,
@@ -318,6 +340,7 @@ async function configureCloudProvider(
     void vscode.window.showWarningMessage('An API key is required for this provider.');
     return;
   }
+  // Step 3 (Local API only): ask for the server address and whether to accept an untrusted certificate.
   if (picked.id === 'openaiCompatible') {
     const currentConfig = getConfig();
     const baseUrl = await vscode.window.showInputBox({
@@ -346,11 +369,13 @@ async function configureCloudProvider(
     await updateOpenAICompatibleBaseUrl(baseUrl.trim());
     await updateOpenAICompatibleAllowInsecureTls(allowInsecureTls);
   }
+  // Save the key, switch to this provider, and clear the previous provider's model.
   await credentials.set(picked.id, key);
   await updateProvider(picked.id);
   await updateModel('');
   await chat.refresh();
 
+  // Finally offer the model picker; the key stays saved even if listing models fails.
   try {
     await selectProviderModel(providers, chat);
   } catch (error) {
@@ -369,6 +394,7 @@ async function configureClaude(
   providers: ProviderManager,
   chat: ChatViewProvider
 ): Promise<void> {
+  // Ask whether the user already has a key or needs to open the Console to create one.
   const choice = await vscode.window.showInformationMessage(
     'Connect Claude using an Anthropic Console API key. Claude app subscriptions and API usage are separate.',
     { modal: true },
@@ -379,6 +405,7 @@ async function configureClaude(
   if (choice === 'Get API key') {
     await vscode.env.openExternal(vscode.Uri.parse('https://platform.claude.com/settings/keys'));
   }
+  // Ask for the key, pre-filled with any key already saved.
   const existing = await credentials.get('anthropic');
   const key = await vscode.window.showInputBox({
     title: 'Vectra: Connect Claude',
@@ -393,6 +420,7 @@ async function configureClaude(
     void vscode.window.showWarningMessage('Enter an Anthropic API key to connect Claude.');
     return;
   }
+  // Save the key, switch to Anthropic, then offer the model picker.
   await credentials.set('anthropic', key.trim());
   await updateProvider('anthropic');
   await updateModel('');
@@ -404,11 +432,13 @@ async function configureClaude(
   }
 }
 
+/** Signs in to ChatGPT, or offers continue / change model / sign out when already signed in. */
 async function configureChatGPT(
   auth: ChatGPTAuthManager,
   providers: ProviderManager,
   chat: ChatViewProvider
 ): Promise<void> {
+  // Already signed in: offer account actions instead of signing in again.
   const identity = await auth.identity();
   if (identity) {
     const choice = await vscode.window.showQuickPick([
@@ -417,6 +447,7 @@ async function configureChatGPT(
       { label: '$(sign-out) Sign out', description: 'Remove ChatGPT credentials from this computer', action: 'signout' as const }
     ], { title: 'Vectra: ChatGPT', placeHolder: `Connected as ${identity.email}` });
     if (!choice) return;
+    // Signing out falls back to the local model provider if ChatGPT was the active one.
     if (choice.action === 'signout') {
       await auth.signOut();
       if (getConfig().provider === 'chatgpt') {
@@ -434,6 +465,7 @@ async function configureChatGPT(
     return;
   }
 
+  // Not signed in yet: run the sign-in, then switch to ChatGPT with a default model.
   const connected = await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: 'Vectra: waiting for ChatGPT sign-in…', cancellable: false },
     () => auth.signIn()
@@ -457,12 +489,15 @@ async function selectDefaultChatGPTModel(providers: ProviderManager, chat: ChatV
   await chat.refresh();
 }
 
+/** Loads the current provider's models and lets the user pick one or type a model ID. */
 async function selectProviderModel(providers: ProviderManager, chat: ChatViewProvider): Promise<void> {
   const config = getConfig();
+  // Local models are files on disk, so they use their own picker.
   if (config.provider === 'llamaCpp') {
     await vscode.commands.executeCommand('vectra.selectLocalModel');
     return;
   }
+  // Ask the provider for its list of models.
   const models: ModelInfo[] = await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: `Vectra: loading ${config.provider} models…` },
     () => providers.listModels()
@@ -476,12 +511,14 @@ async function selectProviderModel(providers: ProviderManager, chat: ChatViewPro
     await updateModel(preferredChatGPTModel(models)?.id ?? models[0].id);
     await chat.refresh();
   }
+  // Show the list plus an entry for typing a model ID by hand.
   const manual = '$(edit) Enter model ID manually…';
   const picked = await vscode.window.showQuickPick([
     ...models.map((model) => ({ label: model.label || model.id, description: model.label ? model.id : model.detail, detail: model.label ? model.detail : undefined })),
     { label: manual, description: 'Use an exact model ID' }
   ], { title: 'Vectra: Select AI model', placeHolder: config.model ? `Current: ${config.model}` : 'Choose a model' });
   if (!picked) return;
+  // Turn the picked row back into a model ID, then save it.
   let id = picked.label;
   if (picked.label === manual) {
     const value = await vscode.window.showInputBox({ title: 'Vectra: Model ID', value: config.model });
@@ -495,6 +532,7 @@ async function selectProviderModel(providers: ProviderManager, chat: ChatViewPro
   await chat.refresh();
 }
 
+/** The full provider list shown by the advanced "select provider" command. */
 function providerItems(): Array<vscode.QuickPickItem & { id: ProviderId }> {
   return [
     { id: 'llamaCpp', label: 'Local llama.cpp', description: 'GGUF model selected from your computer' },
@@ -506,4 +544,5 @@ function providerItems(): Array<vscode.QuickPickItem & { id: ProviderId }> {
     { id: 'openaiCompatible', label: 'Local API', description: 'Remote/self-hosted OpenAI-compatible endpoint' }
   ];
 }
+/** Turns any thrown value into a readable message. */
 function messageOf(error: unknown): string { return error instanceof Error ? error.message : String(error); }

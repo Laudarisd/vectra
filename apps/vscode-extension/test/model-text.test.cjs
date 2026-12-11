@@ -1,7 +1,6 @@
-// Beginner guide: Checks that model text behavior stays correct as the project changes.
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const{VisibleModelTextStream,visibleModelText}=require('../build/utils/modelText.js');
+const{VisibleModelTextStream,visibleModelText}=require('../build/SharedUtilities/modelText.js');
 
 test('completed Qwen reasoning and tool markup never reaches visible text',()=>{
   const raw='<think>private reasoning</think>\nHello!<tool_call>{"name":"hidden"}</tool_call>';

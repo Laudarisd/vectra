@@ -1,11 +1,3 @@
-// Beginner guide: Turns file and line mentions in a chat answer into links that open the file at that line.
-//
-// main.js calls VectraFileLinks.linkify(text, open) for each piece of answer
-// text. Mentions such as "app.py:12", "app.py (line 12)" or a bare "line 12"
-// come back as clickable elements; everything else stays plain text.
-//
-// The patterns match src/navigation/fileReferences.ts on the extension side,
-// which uses them to open a location by itself when the user asked "which line?".
 (function () {
   // Extensions that mark a word as a file, so "example.com" or "e.g." are not linked.
   const FILE_EXTENSIONS = 'py|ipynb|js|jsx|mjs|cjs|ts|tsx|json|md|txt|html|htm|css|scss|c|h|cpp|hpp|cc|cs|java|kt|go|rs|rb|php|swift|lua|r|sh|bat|ps1|sql|yml|yaml|toml|xml|ini|cfg|vue|svelte|gradle';

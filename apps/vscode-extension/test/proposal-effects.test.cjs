@@ -1,4 +1,3 @@
-// Beginner guide: Checks that proposal effects behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
@@ -8,7 +7,7 @@ Module._load = function(request, parent, isMain) {
   if (request === 'vscode') return { workspace: {}, window: {} };
   return originalLoad.call(this, request, parent, isMain);
 };
-const { ExtensionToolExecutor } = require('../build/agent/ExtensionToolExecutor.js');
+const { ExtensionToolExecutor } = require('../build/ToolCollections/ExtensionToolExecutor.js');
 Module._load = originalLoad;
 
 function executor() {

@@ -1,4 +1,3 @@
-// Beginner guide: Checks that conversation context behavior stays correct as the project changes.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
@@ -6,7 +5,7 @@ const {
   formatRecentHistory,
   isStatusOnlyReply,
   sanitizeHistoricalContent
-} = require('../build/agent/ConversationContext.js');
+} = require('../build/AgentManagement/ConversationContext.js');
 
 const message = (role, content) => ({ id: Math.random().toString(), role, content, createdAt: Date.now() });
 
@@ -112,7 +111,7 @@ test('Ask mode carries out a plain change instruction but still answers question
     if (request === 'vscode') return { workspace: {}, window: {} };
     return originalLoad.call(this, request, parent, isMain);
   };
-  const { isChangeInstruction } = require('../build/agent/AgentController.js');
+  const { isChangeInstruction } = require('../build/AgentManagement/AgentController.js');
   Module._load = originalLoad;
   assert.equal(isChangeInstruction('create a folder agent and inside it create 10 folder for different task like task 1, task 2..'), true);
   assert.equal(isChangeInstruction('can you rename the utils folder to helpers?'), true);
@@ -128,7 +127,7 @@ test('a model too small for the Vectra Agent is detected from settings or from t
     if (request === 'vscode') return { workspace: {}, window: {} };
     return originalLoad.call(this, request, parent, isMain);
   };
-  const { knownContextTokens, learnContextLimit, promptCharBudget, tooSmallForVectraAgent } = require('../build/agent/ContextLimits.js');
+  const { knownContextTokens, learnContextLimit, promptCharBudget, tooSmallForVectraAgent } = require('../build/ContextAndTokens/ContextLimits.js');
   Module._load = originalLoad;
   const base = { model: 'm', openaiCompatibleBaseUrl: 'http://localhost:8080/v1', maxContextCharacters: 180000, llamaCppContextSize: 8192, ollamaContextSize: 8192 };
 
@@ -152,7 +151,7 @@ test('a short go-ahead in Ask mode carries out the change asked for just before'
     if (request === 'vscode') return { workspace: {}, window: {} };
     return originalLoad.call(this, request, parent, isMain);
   };
-  const { confirmsChangeInstruction } = require('../build/agent/TaskIntent.js');
+  const { confirmsChangeInstruction } = require('../build/AgentManagement/TaskIntent.js');
   Module._load = originalLoad;
   const asked = [{ role: 'user', content: 'move new_folder into agent and create agent/README.md' }, { role: 'assistant', content: 'I can do that.' }];
   assert.equal(confirmsChangeInstruction('yes do it', asked), true);
@@ -168,8 +167,8 @@ test('an edit a model only described is recognised and can be recovered from its
     if (request === 'vscode') return { workspace: {}, window: {} };
     return originalLoad.call(this, request, parent, isMain);
   };
-  const { claimsUnverifiedCreation, isChangeInstruction } = require('../build/agent/TaskIntent.js');
-  const { describedFileChange, looksLikeWholeFile } = require('../build/agent/ClaimRescue.js');
+  const { claimsUnverifiedCreation, isChangeInstruction } = require('../build/AgentManagement/TaskIntent.js');
+  const { describedFileChange, looksLikeWholeFile } = require('../build/AgentManagement/ClaimRescue.js');
   Module._load = originalLoad;
 
   assert.equal(isChangeInstruction('Can you add these code in simple_gnn.py?'), true, 'a file named by extension is a change target');
@@ -195,8 +194,8 @@ test('the direct-edit fallback finds its file, its request and the returned file
     if (request === 'vscode') return { workspace: {}, window: {} };
     return originalLoad.call(this, request, parent, isMain);
   };
-  const { changeRequestText } = require('../build/agent/TaskIntent.js');
-  const { editTarget, firstCodeBlock, guidedEditPrompt } = require('../build/agent/ClaimRescue.js');
+  const { changeRequestText } = require('../build/AgentManagement/TaskIntent.js');
+  const { editTarget, firstCodeBlock, guidedEditPrompt } = require('../build/AgentManagement/ClaimRescue.js');
   Module._load = originalLoad;
 
   const request = 'in simple_gnn.py\nadd data preprocessing function at the top';
@@ -213,7 +212,7 @@ test('the direct-edit fallback finds its file, its request and the returned file
 });
 
 test('suggested prompts follow how the conversation ended', () => {
-  const { suggestPrompts } = require('../build/ui/PromptSuggestions.js');
+  const { suggestPrompts } = require('../build/ChatInterface/PromptSuggestions.js');
   const base = { lastUser: '', lastAssistant: '', pendingChanges: [], activeFile: '' };
   assert.deepEqual(suggestPrompts({ ...base, activeFile: 'src/simple_gnn.py' }).slice(0, 2), ['Explain what simple_gnn.py does', 'Review simple_gnn.py for bugs']);
   assert.equal(suggestPrompts({ ...base, lastAssistant: 'Nothing was written. The model described this change…' })[0], 'Apply that change to the file now');
@@ -228,7 +227,7 @@ test('suggested prompts follow how the conversation ended', () => {
 });
 
 test('typing suggestions are requested only where they make sense, and cleaned before they are shown', () => {
-  const { cleanCompletion, completionPrompt, shouldSuggest } = require('../build/completion/completionText.js');
+  const { cleanCompletion, completionPrompt, shouldSuggest } = require('../build/TypingSuggestions/completionText.js');
 
   assert.equal(shouldSuggest('', '', '# Define function for cnn architecture'), true, 'a fresh line under a comment');
   assert.equal(shouldSuggest('    return ', '', 'def f():'), true, 'the end of a line being written');
@@ -249,7 +248,7 @@ test('typing suggestions are requested only where they make sense, and cleaned b
 });
 
 test('typing suggestions use a fast model and a reply limit sized to the spot', () => {
-  const { completionModel, replyTokenLimit } = require('../build/completion/completionText.js');
+  const { completionModel, replyTokenLimit } = require('../build/TypingSuggestions/completionText.js');
   assert.equal(completionModel({ provider: 'anthropic', model: 'claude-opus-5-5', inlineSuggestionModel: '' }), 'claude-haiku-5-5', 'Claude suggestions use the fastest model');
   assert.equal(completionModel({ provider: 'anthropic', model: '', inlineSuggestionModel: '' }), 'claude-haiku-5-5');
   assert.equal(completionModel({ provider: 'openaiCompatible', model: 'qwen', inlineSuggestionModel: '' }), 'qwen');
@@ -258,7 +257,7 @@ test('typing suggestions use a fast model and a reply limit sized to the spot', 
 });
 
 test('a suggestion never repeats what the file already says', () => {
-  const { cleanCompletion, removeRepeats } = require('../build/completion/completionText.js');
+  const { cleanCompletion, removeRepeats } = require('../build/TypingSuggestions/completionText.js');
   const prefix = 'import torch\n\n# Load a graph dataset from a json file\n';
   const suffix = '\nclass SimpleGNN:\n    def forward(self, x):\n        x = self.conv1(x)\n        x = F.relu(x)\n        return x\n';
 
@@ -269,4 +268,124 @@ test('a suggestion never repeats what the file already says', () => {
   assert.equal(removeRepeats('def forward(self, x):\n    x = self.conv1(x)\n    x = F.relu(x)\n    return x', prefix, suffix), '', 'a copy of existing code is dropped');
   assert.equal(removeRepeats('x = F.relu(x)', prefix, suffix), 'x = F.relu(x)', 'one ordinary line that also appears elsewhere is still allowed');
   assert.equal(cleanCompletion('```python\n# Load a graph dataset from a json file\ndef load(path):\n    pass\n```', '', prefix, suffix), 'def load(path):\n    pass');
+});
+
+test('a plain rename, move or copy is recognised so Vectra can do it itself', () => {
+  const Module = require('node:module');
+  const originalLoad = Module._load;
+  Module._load = function(request, parent, isMain) {
+    if (request === 'vscode') return { workspace: {}, window: {} };
+    return originalLoad.call(this, request, parent, isMain);
+  };
+  const { claimsUnverifiedCreation, pathOperationDestination, pathOperationRequest } = require('../build/AgentManagement/TaskIntent.js');
+  Module._load = originalLoad;
+
+  assert.deepEqual(pathOperationRequest('rename model_cbb.py to model_cnn.py'), { type: 'rename_path', source: 'model_cbb.py', destination: 'model_cnn.py' });
+  assert.deepEqual(pathOperationRequest('Can you rename the file from src/a.py to b.py?'), { type: 'rename_path', source: 'src/a.py', destination: 'b.py' });
+  assert.deepEqual(pathOperationRequest('move utils.py into the helpers folder'), { type: 'move_path', source: 'utils.py', destination: 'helpers/' });
+  assert.deepEqual(pathOperationRequest('copy config.json to backup/'), { type: 'copy_path', source: 'config.json', destination: 'backup/' });
+  assert.deepEqual(pathOperationRequest('rename this file to model_cnn.py', 'src/model_cbb.py'), { type: 'rename_path', source: 'src/model_cbb.py', destination: 'model_cnn.py' });
+  assert.equal(pathOperationRequest('rename a.py to b.py and update every import'), undefined, 'more work than one operation goes to the model');
+  assert.equal(pathOperationRequest('how do I rename a.py to b.py?'), undefined, 'a question is not an instruction');
+  assert.equal(pathOperationRequest('rename the function in a.py'), undefined, 'no destination');
+
+  assert.equal(pathOperationDestination('src/a.py', 'b.py'), 'src/b.py', 'a bare new name stays in the same folder');
+  assert.equal(pathOperationDestination('utils.py', 'helpers/'), 'helpers/utils.py');
+  assert.equal(pathOperationDestination('a.py', 'lib/b.py'), 'lib/b.py');
+  assert.equal(claimsUnverifiedCreation('Renamed file from model_cbb.py to model_cnn.py.'), true, 'a claimed rename must be backed by a real action');
+});
+
+test('a comment is passed to the model as the task, and a reworded echo of it is removed', () => {
+  const { commentInstruction, completionPrompt, removeRepeats } = require('../build/TypingSuggestions/completionText.js');
+  assert.equal(commentInstruction('', '# add attnetion function below'), 'add attnetion function below');
+  assert.equal(commentInstruction('    x = ', '# a comment'), '', 'not while a line is being typed');
+  assert.equal(commentInstruction('', 'x = 1'), '');
+  assert.match(completionPrompt('python', 'm.py', '# plot accuracy\n', '', 'plot accuracy'), /^TASK: the user wrote this comment and wants the code for it: "plot accuracy"/);
+  const prefix = 'model = build()\n\n# add attnetion function below\n';
+  assert.equal(removeRepeats('# Add attention function below\nmodel.add(layers.Attention())', prefix, ''), 'model.add(layers.Attention())', 'the corrected comment is still an echo');
+  assert.equal(removeRepeats('# (placeholder for the attention function)', prefix, ''), '', 'comments alone do not answer an instruction');
+  assert.equal(removeRepeats('# Compile the model\nmodel.compile()', 'x = 1\n# add attention\n', ''), '# Compile the model\nmodel.compile()', 'a different comment is kept');
+});
+
+test('the context-size setting sets the prompt budget, never above what the model holds', async () => {
+  const Module = require('node:module');
+  const originalLoad = Module._load;
+  Module._load = function(request, parent, isMain) {
+    if (request === 'vscode') return { workspace: {}, window: {} };
+    return originalLoad.call(this, request, parent, isMain);
+  };
+  const { promptCharBudget } = require('../build/ContextAndTokens/ContextLimits.js');
+  const { describeContextSupport } = require('../build/ContextAndTokens/modelLimits.js');
+  Module._load = originalLoad;
+
+  const cloud = { provider: 'anthropic', model: 'claude-opus-5-5', openaiCompatibleBaseUrl: '', anthropicBaseUrl: 'https://api.anthropic.com/v1', geminiBaseUrl: '', contextTokens: 200000 };
+  assert.equal(promptCharBudget(cloud), 600000, 'the default is Claude\'s standard window');
+  assert.ok(promptCharBudget({ ...cloud, contextTokens: 1000000 }) > promptCharBudget(cloud), 'a larger choice lets more through');
+  assert.ok(promptCharBudget({ ...cloud, contextTokens: 20000 }) < promptCharBudget(cloud), 'a smaller choice sends less');
+  const local = { ...cloud, provider: 'llamaCpp', llamaCppContextSize: 8192 };
+  assert.ok(promptCharBudget(local) < 20000, 'a small local window wins over a large choice');
+
+  const originalFetch = global.fetch;
+  global.fetch = async (url, init) => {
+    assert.equal(String(url), 'https://api.anthropic.com/v1/models/claude-opus-5-5');
+    assert.equal(init.headers['x-api-key'], 'key');
+    return Response.json({ max_input_tokens: 1000000, max_tokens: 128000 });
+  };
+  try {
+    const support = await describeContextSupport(cloud, async () => 'key');
+    assert.equal(support.modelTokens, 1000000);
+    assert.match(support.summary, /supports 1,000,000 tokens\. Vectra will send up to 200,000\./);
+    assert.match((await describeContextSupport(local, async () => undefined)).summary, /supports 8,192 tokens[\s\S]*the model limit applies/);
+    assert.match((await describeContextSupport({ ...cloud, provider: 'openai', model: 'gpt' }, async () => 'key')).summary, /Model limit unknown/);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('a too-long request is explained in plain words, and a very small model is sized to fit', () => {
+  const Module = require('node:module');
+  const originalLoad = Module._load;
+  Module._load = function(request, parent, isMain) {
+    if (request === 'vscode') return { workspace: {}, window: {} };
+    return originalLoad.call(this, request, parent, isMain);
+  };
+  const { explainContextOverflow, isContextOverflow, tooSmallForTools, directAnswerCharBudget } = require('../build/ContextAndTokens/ContextLimits.js');
+  Module._load = originalLoad;
+  const raw = new Error('HTTP 400 Bad Request: {"error":{"code":400,"message":"request (4177 tokens) exceeds the available context size (2048 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":4177,"n_ctx":2048}}');
+  assert.match(explainContextOverflow(raw), /needed 4,177 tokens, but this model can only read 2,048/);
+  assert.equal(isContextOverflow(raw), true);
+  // A very small model is answered without tools, with a request sized to fit its window.
+  const tiny = { provider: 'llamaCpp', model: 'tiny', llamaCppContextSize: 2048, llamaCppPort: 1, localModelPath: 'tiny.gguf', openaiCompatibleBaseUrl: '' };
+  assert.equal(tooSmallForTools(tiny), true);
+  assert.equal(tooSmallForTools({ ...tiny, llamaCppContextSize: 8192 }), false);
+  assert.equal(tooSmallForTools({ ...tiny, provider: 'anthropic' }), false, 'a cloud model is never assumed small');
+  const budget = directAnswerCharBudget(tiny, 1700);
+  assert.ok(budget >= 300 && (budget + 1700) / 3 < 2048 * 0.7, 'prompt plus instructions leave room for the answer');
+  assert.equal(directAnswerCharBudget({ ...tiny, provider: 'anthropic' }, 1700), 24000);
+  const bigger = new Error('{"error":{"type":"exceed_context_size_error","n_prompt_tokens":20000,"n_ctx":8192}}');
+  assert.match(explainContextOverflow(bigger), /needed 20,000 tokens, but this model can only read 8,192/);
+  assert.equal(explainContextOverflow(new Error('HTTP 401 Unauthorized')), undefined, 'other errors are left alone');
+});
+
+test('a plain answer for a 2,048-token model fits its window and keeps the user message whole', async () => {
+  const Module = require('node:module');
+  const originalLoad = Module._load;
+  Module._load = function(request, parent, isMain) {
+    if (request === 'vscode') return { workspace: {}, window: {} };
+    return originalLoad.call(this, request, parent, isMain);
+  };
+  const { converse } = require('../build/AgentManagement/DirectAnswer.js');
+  Module._load = originalLoad;
+  const sent = [];
+  const provider = { complete: async (request) => { sent.push(request); return 'Sure, here is the answer.'; } };
+  const config = { provider: 'llamaCpp', model: 'tiny', llamaCppContextSize: 2048, llamaCppPort: 1, localModelPath: 'tiny.gguf', openaiCompatibleBaseUrl: '' };
+  const history = Array.from({ length: 40 }, (_, index) => ({ role: index % 2 ? 'assistant' : 'user', content: 'old talk '.repeat(60) }));
+  const reply = await converse(provider, { userText: 'What does a for loop do?', history }, config);
+  assert.equal(reply, 'Sure, here is the answer.');
+  const characters = sent[0].systemPrompt.length + sent[0].userPrompt.length;
+  assert.ok(characters / 3 < 2048 * 0.7, `request of ${characters} characters leaves room for the answer`);
+  assert.match(sent[0].userPrompt, /What does a for loop do\?/);
+  // After a "too long" rejection the same request is sent again at half the size.
+  await converse(provider, { userText: 'What does a for loop do?', history }, config, 0.5);
+  assert.ok(sent[1].userPrompt.length < sent[0].userPrompt.length);
 });

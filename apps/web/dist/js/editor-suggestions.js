@@ -1,13 +1,3 @@
-// Beginner guide: Shows a suggestion under the editor panel when the user pauses typing; Tab inserts it.
-//
-// A plain <textarea> cannot draw grey "ghost" text inside itself, so the
-// suggestion appears in a strip directly under the editor instead:
-//
-//   pause typing  ->  ask the server  ->  show the strip
-//   Tab           ->  insert the suggestion at the cursor
-//   Esc, or keep typing  ->  dismiss it
-//
-// app.js calls VectraEditorSuggestions.attach(editor, options) for each editor it opens.
 (function () {
   /** Wait for a pause in typing, so a burst of keystrokes costs one request. */
   const TYPING_PAUSE_MS = 500;
@@ -18,6 +8,7 @@
    *   `request` sends the text around the cursor to the server and resolves with its suggestion.
    */
   function attach(editor, options) {
+    // Build the suggestion strip (a hint and a preview) and place it right under the editor.
     const strip = document.createElement('div');
     strip.className = 'viewer-suggestion';
     strip.hidden = true;
@@ -28,13 +19,17 @@
     strip.append(hint, preview);
     editor.insertAdjacentElement('afterend', strip);
 
+    // The timer that waits for a pause in typing.
     let timer = 0;
     // Each request gets a number; a reply is used only if no newer one was started meanwhile.
     let latest = 0;
+    // The suggestion on screen right now, or empty when there is none.
     let suggestion = '';
 
+    /** Forgets the current suggestion and hides the strip. */
     const dismiss = () => { suggestion = ''; strip.hidden = true; };
 
+    /** Sends the text around the cursor to the server and shows the reply if it still fits. */
     async function ask() {
       const cursor = editor.selectionStart;
       if (cursor !== editor.selectionEnd) return;
@@ -60,6 +55,7 @@
       strip.hidden = false;
     }
 
+    // Typing hides the old suggestion and restarts the wait for a pause.
     editor.addEventListener('input', () => {
       dismiss();
       latest++;
@@ -67,6 +63,7 @@
       timer = setTimeout(ask, TYPING_PAUSE_MS);
     });
 
+    // Tab inserts the suggestion at the cursor; Escape throws it away.
     editor.addEventListener('keydown', (event) => {
       if (!suggestion) return;
       if (event.key === 'Tab') {
@@ -87,5 +84,6 @@
     editor.addEventListener('blur', () => { clearTimeout(timer); latest++; dismiss(); });
   }
 
+  // Make attach() available to file-viewer.js through the window object.
   window.VectraEditorSuggestions = { attach };
 })();

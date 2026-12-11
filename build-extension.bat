@@ -12,3 +12,4 @@ if errorlevel 1 exit /b %errorlevel%
 
 echo Done. Extension package: %EXTENSION_DIR%\*.vsix
 endlocal
+

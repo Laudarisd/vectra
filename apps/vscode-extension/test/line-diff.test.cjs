@@ -1,16 +1,15 @@
-// Beginner guide: Checks the changed-block diff behind the in-editor tick and cross review.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 
-const { applyHunk, diffLines, revertHunk } = require('../build/review/lineDiff.js');
+const { applyHunk, diffLines, revertHunk } = require('../build/ChangeReview/lineDiff.js');
 
 const originalLoad = Module._load;
 Module._load = function(request, parent, isMain) {
   if (request === 'vscode') return { workspace: {}, window: {} };
   return originalLoad.call(this, request, parent, isMain);
 };
-const { EditProposalManager } = require('../build/workspace/EditProposalManager.js');
+const { EditProposalManager } = require('../build/ChangeReview/EditProposalManager.js');
 Module._load = originalLoad;
 
 const before = ['one', 'two', 'three', 'four', 'five', 'six', ''].join('\n');

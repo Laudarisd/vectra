@@ -32,11 +32,13 @@ For local models, download a suitable llama.cpp Windows build including its runt
 
 ## Source organization
 
-- `src/Vectra.Desktop`: WPF, settings, local runtime lifecycle, provider-specific local history; `MainWindow.Workspace.cs`, `MainWindow.Screen.cs`, `MainWindow.Model.cs` split related functionality.
+- `src/Vectra.Desktop`: the WPF app. `ChatInterface/` (main window, split into `MainWindow.*.cs` files by job), `Settings/`, `LocalModelRuntime/` (llama-server lifecycle), `ChatHistory/` (local/remote chat storage), `WorkspaceAccess/` (file tree), `Assets/` (icon and logo).
 - `src/Vectra.Codex`: official app-server RPC transport, login, threads and streamed events.
-- `src/Vectra.Core`: self-hosted model HTTP adapter, bounded agent harness, workspace inventory, guarded native skills, document extraction, readable text.
+- `src/Vectra.Core`: `AgentManagement/` (bounded agent harness), `ModelProviders/` (self-hosted model HTTP adapter), `ToolCollections/` (guarded native skills and command runner), `WorkspaceAccess/` (path policy and inventory), `DocumentHandling/` (Office extraction, readable text).
 - `src/Vectra.Windows`: Win32 monitor/window capture, UI Automation and Explorer context.
 - `src/Vectra.Tests`: deterministic core tests including a mocked HTTP transport test. The runtime never uses the test provider.
+
+More detail: `docs/ARCHITECTURE.md`, `docs/SKILLS.md`, `docs/SECURITY.md`, `docs/DEPENDENCIES.md`.
 
 ## Limitations and privacy
 

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using Vectra.Core;
 
+// Every check works inside a throwaway folder that is deleted at the end.
 var temporary = Path.Combine(Path.GetTempPath(), "vectra-tests-" + Guid.NewGuid().ToString("N"));
 var root = Path.Combine(temporary, "workspace");
 var backups = Path.Combine(temporary, "backups");
@@ -10,6 +11,7 @@ int passed = 0;
 
 try
 {
+    // Workspace listing, change tracking and hidden-file exclusion.
     var original = Path.Combine(root, "example.txt");
     File.WriteAllText(original, "hello\nworld");
     var denied = new WorkspaceSkills(root, _ => false, backups);
@@ -25,15 +27,18 @@ try
     File.Delete(Path.Combine(root, "new.txt"));
     File.Delete(Path.Combine(root, ".env"));
 
+    // Unsafe paths must be rejected.
     foreach (var path in new[] { "../escape.txt", ".env", "a:stream", "secrets/key.txt", "CON.txt", "bin/result.txt", "test/../file.txt", "a//b.txt" })
         Expect<UnauthorizedAccessException>(() => denied.Resolve(path), "blocked unsafe path: " + path);
     Expect<UnauthorizedAccessException>(() => denied.Resolve(Path.GetFullPath(original)), "absolute path rejected");
 
+    // Reading and searching need no approval.
     var read = await Execute(denied, "read_file", new { path = "example.txt" });
     Check(read == "hello\nworld", "actual text read");
     var search = await Execute(denied, "search_files", new { query = "world" });
     Check(search.Contains("example.txt:2: world"), "literal search with line number");
 
+    // Writing needs approval, keeps a backup and refuses to overwrite a concurrent change.
     var blocked = await Execute(denied, "write_file", new { path = "example.txt", content = "changed" });
     Check(blocked == "Denied by user.", "edit requires approval");
     Check(File.ReadAllText(original) == "hello\nworld", "denied edit leaves file unchanged");
@@ -49,6 +54,7 @@ try
     Check(File.ReadAllText(original) == "external change", "external edit preserved");
     File.WriteAllText(original, "hello\nworld");
 
+    // Commands need approval.
     var commandDenied = await Execute(denied, "run_command", new { exe = "not-executed", args = Array.Empty<string>() });
     Check(commandDenied == "Denied by user.", "process requires approval");
     var command = OperatingSystem.IsWindows()
@@ -75,6 +81,7 @@ try
     });
     Check((await Execute(approved, "read_document", new { path = "sample.pptx" })).Contains("Slide content"), "PowerPoint extraction");
 
+    // The agent loop: tool results, denial, step limit, bad replies and cancellation.
     var provider = new ScriptedProvider((step, request) => step == 1
         ? "{\"action\":{\"tool\":\"read_file\",\"arguments\":{\"path\":\"example.txt\"}}}"
         : request.Input.Contains("hello") ? "{\"answer\":\"hello\"}" : "{\"answer\":\"failed\"}");
@@ -98,6 +105,7 @@ try
     cancelled.Cancel();
     await ExpectAsync<OperationCanceledException>(() => harness.RunAsync(provider, "test", "x", "", null, _ => { }, cancelled.Token), "cancellation before model call");
 
+    // Readable text and the HTTP model provider.
     Check(ReadableText.Normalize(@"Hello \uD55C\uAE00") == "Hello 한글", "escaped Unicode displays normally");
     Check(ReadableText.Normalize(@"`\u0041` \u0042") == @"`\u0041` B", "code escapes preserved");
     Check(ReadableText.Normalize("Math π / Русский / 한국어") == "Math π / Русский / 한국어", "real Unicode preserved");
@@ -117,6 +125,7 @@ finally
     Directory.Delete(temporary, recursive: true);
 }
 
+// Count a passing check, or stop the run with its name.
 void Check(bool condition, string name)
 {
     if (!condition) throw new Exception("FAIL: " + name);
@@ -124,6 +133,7 @@ void Check(bool condition, string name)
     Console.WriteLine("PASS: " + name);
 }
 
+// Pass only when the action throws the expected error type.
 void Expect<T>(Action action, string name) where T : Exception
 {
     try { action(); }
@@ -131,6 +141,7 @@ void Expect<T>(Action action, string name) where T : Exception
     throw new Exception("FAIL: " + name);
 }
 
+// The same check for asynchronous actions.
 async Task ExpectAsync<T>(Func<Task> action, string name) where T : Exception
 {
     try { await action(); }
@@ -138,12 +149,14 @@ async Task ExpectAsync<T>(Func<Task> action, string name) where T : Exception
     throw new Exception("FAIL: " + name);
 }
 
+// Run one registered skill by name with the given arguments.
 static async Task<string> Execute(WorkspaceSkills workspace, string name, object args)
 {
     var skill = workspace.Register().Single(item => item.Name == name);
     return await skill.Execute(JsonSerializer.SerializeToElement(args), default);
 }
 
+// Write a small zip file that stands in for an Office document.
 static void CreatePackage(string path, Dictionary<string, string> entries)
 {
     using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
@@ -157,7 +170,10 @@ static void CreatePackage(string path, Dictionary<string, string> entries)
 // This deterministic double is restricted to the test executable; production always uses real provider HTTP calls.
 sealed class ScriptedProvider(Func<int, ModelRequest, string> respond) : IModelProvider
 {
+    // How many times the fake model was asked.
     public int Calls { get; private set; }
+
+    // Return the scripted reply for this step.
     public Task<string> CompleteAsync(string model, ModelRequest request, CancellationToken cancellation)
         => Task.FromResult(respond(++Calls, request));
 }
@@ -165,8 +181,11 @@ sealed class ScriptedProvider(Func<int, ModelRequest, string> respond) : IModelP
 // No external network or credentials are required for this transport contract test.
 sealed class CompatibleTestHandler : HttpMessageHandler
 {
+    // What the fake server saw in the last request.
     public int ImageCount { get; private set; }
     public bool Authorized { get; private set; }
+
+    // Answer /v1/models and chat requests with fixed JSON.
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
     {
         Authorized = request.Headers.Authorization?.Parameter == "test-key";

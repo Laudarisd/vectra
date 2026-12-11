@@ -2,7 +2,7 @@
   "name": "vectra-ai",
   "displayName": "Vectra AI",
   "description": "A fast AI coding agent for VS Code with local CPU/GPU and cloud model support. Understand your repo, review edits, and run approved commands.",
-  "version": "1.2.15",
+  "version": "1.2.16",
   "publisher": "laudarisd",
   "license": "SEE LICENSE IN LICENSE.txt",
   "engines": {
@@ -406,6 +406,20 @@
           "default": true,
           "description": "While Vectra is in Agent mode, suggest code or text as grey ghost text when you pause typing; press Tab to accept. The text around the cursor is sent to the selected model, so with a cloud model this uses your API allowance."
         },
+        "vectra.contextTokens": {
+          "type": "number",
+          "default": 200000,
+          "minimum": 2000,
+          "maximum": 2000000,
+          "description": "How much text Vectra may send to the model in one request, in tokens. The default is Claude's standard context window. A model that supports less is given less automatically; raise this to work with very large files or long conversations."
+        },
+        "vectra.maxUploadMegabytes": {
+          "type": "number",
+          "default": 30,
+          "minimum": 1,
+          "maximum": 150,
+          "description": "Largest PDF, image or document that may be attached, in megabytes. Reading a large file in full also needs a large enough context size."
+        },
         "vectra.inlineSuggestionModel": {
           "type": "string",
           "default": "",
@@ -576,8 +590,8 @@
     "check:release": "node scripts/check-release.mjs",
     "compile": "tsc -p .",
     "prebundle": "node scripts/clean-extension.mjs",
-    "bundle": "esbuild src/extension.ts --bundle --minify --platform=node --target=node20 --format=cjs --external:vscode --outfile=dist/extension.js --log-level=info && node scripts/check-bundle-size.mjs",
-    "bundle:dev": "esbuild src/extension.ts --bundle --sourcemap --platform=node --target=node20 --format=cjs --external:vscode --outfile=dist/extension.js --log-level=info",
+    "bundle": "node scripts/bundle.mjs && node scripts/check-bundle-size.mjs",
+    "bundle:dev": "node scripts/bundle.mjs --dev",
     "check:bundle-size": "node scripts/check-bundle-size.mjs",
     "build": "npm run compile && npm run bundle",
     "watch": "tsc -watch -p .",

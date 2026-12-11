@@ -385,6 +385,11 @@ test('a plain answer for a 2,048-token model fits its window and keeps the user 
   const characters = sent[0].systemPrompt.length + sent[0].userPrompt.length;
   assert.ok(characters / 3 < 2048 * 0.7, `request of ${characters} characters leaves room for the answer`);
   assert.match(sent[0].userPrompt, /What does a for loop do\?/);
+  // Workspace text Vectra read itself is included, so "what is in this folder?" can be answered without tools.
+  await converse(provider, { userText: 'what do you see in current directory?', history }, config, 1, 'DIRECTORY LIST .\nsrc/\nREADME.md\nmain.py');
+  assert.match(sent[1].userPrompt, /WHAT VECTRA CAN SEE[\s\S]*main\.py[\s\S]*what do you see in current directory\?/);
+  assert.ok((sent[1].systemPrompt.length + sent[1].userPrompt.length) / 3 < 2048 * 0.7);
+  sent.length = 1;
   // After a "too long" rejection the same request is sent again at half the size.
   await converse(provider, { userText: 'What does a for loop do?', history }, config, 0.5);
   assert.ok(sent[1].userPrompt.length < sent[0].userPrompt.length);

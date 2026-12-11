@@ -1,6 +1,6 @@
 {
   "name": "vectra",
-  "version": "1.2.16",
+  "version": "1.2.17",
   "private": true,
   "scripts": {
     "postinstall": "npm install --prefix apps/vscode-extension && npm install --prefix apps/web",

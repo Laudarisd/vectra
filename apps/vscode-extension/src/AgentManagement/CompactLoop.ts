@@ -5,6 +5,7 @@ import { buildSystemPrompt, parseAgentEnvelope } from './protocol';
 import { isStatusOnlyReply } from './ConversationContext';
 import { claimsUnverifiedCreation } from './TaskIntent';
 import { buildUserPrompt } from './UserPrompt';
+import { isContextOverflow, learnContextLimit } from '../ContextAndTokens/ContextLimits';
 import { AgentServices, RunLoopOptions, logToolEnd, logToolStart, resolveProposals } from './RunContext';
 import { actionFingerprint, describeWorkspaceMutation } from './RunLogText';
 import { providerMediaAttachments } from './MediaAttachments';
@@ -128,8 +129,25 @@ export async function runLoop(services: AgentServices, opts: RunLoopOptions): Pr
     'Ask me to continue, or narrow the request and I will pick it up from here.';
 }
 
-/** Rebuilds the prompt with everything learned so far and asks the model for its next message and actions. */
-function askModelForNextStep(services: AgentServices, opts: RunLoopOptions, observations: string[]): Promise<string> {
+/**
+ * Asks the model for its next step. When the server says the request was too
+ * long (the notes grow with every step), the same step is asked again with
+ * half the text, then a quarter, before the error is allowed through.
+ */
+async function askModelForNextStep(services: AgentServices, opts: RunLoopOptions, observations: string[]): Promise<string> {
+  for (let shrink = 1; ; shrink /= 2) {
+    try {
+      return await askModelOnce(services, opts, observations, Math.floor(opts.contextCharBudget * shrink));
+    } catch (error) {
+      if (shrink < 0.5 || opts.signal?.aborted || !isContextOverflow(error)) throw error;
+      learnContextLimit(opts.config, error);
+      opts.onProgress?.('That was more text than this model can read at once, so Vectra is sending a shorter request…');
+    }
+  }
+}
+
+/** Rebuilds the prompt with everything learned so far, cut to `charBudget`, and sends it. */
+function askModelOnce(services: AgentServices, opts: RunLoopOptions, observations: string[], charBudget: number): Promise<string> {
   // Rebuild the prompt with everything learned so far.
   const userPrompt = buildUserPrompt(
     opts.task,
@@ -140,7 +158,7 @@ function askModelForNextStep(services: AgentServices, opts: RunLoopOptions, obse
     resolveProposals(services.patches, [...opts.proposalIds]),
     opts.subagent ? [] : services.todos.list(),
     opts.subagent ? undefined : services.plans.get(),
-    opts.contextCharBudget
+    charBudget
   );
 
   // Ask the model for its next message and the actions it wants to take.

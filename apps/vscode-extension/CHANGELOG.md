@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.17
+
+- **Small models adjust by themselves.** Vectra reads the model's real context window and sizes each request to fit, instead of refusing or showing a raw "HTTP 400" error. A "too long" rejection is retried with a shorter request, also in the middle of a longer task.
+- **Very small models still answer.** A model too small for the tools (under about 6,000 tokens) gets the file list and the open file from Vectra itself, so questions about the project work, and it can still edit one small file for review.
+- **Vectra Web does the same.** It asks the local server for its real window, scales chat history and file text to it, and switches to a plain chat for very small models.
+- **Smaller download.** The extension bundle is about 9% smaller.
+- **Better pick of the vision helper file.** An f16 helper is now preferred over a bf16 one instead of tying with it.
+- **Tidier code.** Long files were split by job, unused code was removed, and Vectra Desktop was reorganised and builds again.
+
 ## 1.2.16
 
 - **The right local model.** Starting a model while another model server was already using the same port left Vectra talking to the old one. Vectra now starts on a free port, and the work log names the model that is really loaded.
